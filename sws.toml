@@ -5,7 +5,8 @@ cache-control-headers = false
 
 # File names stay the same between versions, so browsers check for a newer one.
 # Cloudflare gives files it stores a lifetime of its own. It leaves private ones alone.
+# With no-transform it adds no script of its own to the page.
 [[advanced.headers]]
 source = "**/*"
 [advanced.headers.headers]
-Cache-Control = "private, no-cache"
+Cache-Control = "private, no-cache, no-transform"
