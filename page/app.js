@@ -147,14 +147,22 @@ function drawSentence({ text: source, words }) {
   words.forEach((word, i) => {
     if (word.gap) node.append(" ");
     if (!letter(source[word.start])) {
-      node.append(make("span", "", word.text));
+      // A full stop stays on the line of the word before it.
+      const [mark] = word.text.match(/^\S*/);
+      const last = node.lastChild;
+      if (last && mark) {
+        const both = make("span", "together");
+        last.replaceWith(both);
+        both.append(last, make("span", "", mark));
+      }
+      node.append(make("span", "", last ? word.text.slice(mark.length) : word.text));
       return;
     }
     const span = make("span", word.sure < UNSURE ? "word unsure" : "word", word.text);
     span.role = "button";
     span.tabIndex = -1;
     span.dataset.word = i;
-    node.append(span, document.createElement("wbr"));
+    node.append(span);
   });
   return node;
 }
@@ -200,7 +208,7 @@ let picked = null; // {span, sentence, index}
 let closed = { at: 0 };
 
 async function openChoices(span) {
-  const sentence = shown.find((s) => s.node === span.parentNode);
+  const sentence = shown.find((s) => s.node.contains(span));
   if (!sentence) return;
   const index = Number(span.dataset.word);
   const { words, text: source } = sentence;
@@ -333,13 +341,6 @@ choices.addEventListener("keydown", (event) => {
 
 // ---- Typing
 
-/** Large while there is little text. Shrinking back takes a bit less text. */
-function size(letters) {
-  const now = document.body.dataset.length;
-  const slack = { short: [0, 0], medium: [15, 0], long: [15, 40] }[now];
-  return letters > 180 - slack[1] ? "long" : letters > 50 - slack[0] ? "medium" : "short";
-}
-
 function changed() {
   const message = typed.value;
   carryOver(before, message);
@@ -349,7 +350,6 @@ function changed() {
   document.body.classList.toggle("empty", empty);
   document.body.classList.toggle("cleared", Boolean(cleared));
   $("clear").ariaLabel = cleared ? "Undo" : "Clear";
-  document.body.dataset.length = size(message.length);
   typed.parentNode.dataset.text = message;
   follow();
   if (empty) {
