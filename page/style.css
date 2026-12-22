@@ -14,8 +14,8 @@
   --quiet: #8c8c8c;
   --text: #fff;
   --edge: clamp(1.125rem, 4vw, 2rem);
-  --typed: 400 clamp(1.875rem, 4.4vw, 3.125rem)/1.35;
-  --read: clamp(2.125rem, 5vw, 3.625rem);
+  --typed: 400 clamp(1.5rem, 4.4vw, 3.125rem)/1.35;
+  --read: clamp(1.6875rem, 5vw, 3.625rem);
 }
 
 * { box-sizing: border-box; margin: 0; }
