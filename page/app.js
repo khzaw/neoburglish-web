@@ -6,7 +6,7 @@ const options = $("options");
 /** Words less likely than this to be right are underlined. */
 const UNSURE = 0.6;
 const READINGS = 5;
-const WORDS = 9;
+const WORDS = 11;
 
 // ---- The engine, in its own thread
 
@@ -161,8 +161,10 @@ function make(tag, className, content) {
 
 function draw() {
   const empty = !typed.value.trim();
-  $("start").hidden = !empty;
-  $("written").hidden = empty || !shown.length;
+  document.body.classList.toggle("empty", empty);
+  $("examples").hidden = !empty;
+  $("clear").disabled = empty;
+  $("copy").disabled = empty || !shown.length;
   result.replaceChildren();
   let unsure = false;
   let first = true;
@@ -189,9 +191,8 @@ function draw() {
     }
   }
   if (picked && !result.querySelector(".picked")) picked = null;
-  $("hint").textContent = unsure
-    ? "Tap a word to change it. Underlined words are guesses."
-    : "Tap a word to change it.";
+  $("tip").textContent = first ? "" : "Tap a word to change it";
+  $("guesses").textContent = unsure ? "Underlined words are guesses" : "";
   drawChoices();
 }
 
@@ -203,6 +204,16 @@ function drawChoices() {
   else drawReadings();
 }
 
+/** A choice in the grid: a sample and a note about it. */
+function addChoice(sample, note, sentence, words) {
+  const button = make("button", "cell", "");
+  button.type = "button";
+  button.append(sample, note);
+  button.onclick = () => choose(sentence, words);
+  options.append(button);
+  return button;
+}
+
 function drawReadings() {
   const sentence = sentenceAt(typed.selectionStart);
   options.replaceChildren();
@@ -211,17 +222,23 @@ function drawReadings() {
   for (const words of sentence?.others ?? []) {
     if (seen.has(text(words)) || seen.size === READINGS) continue;
     seen.add(text(words));
-    const button = make("button", "option", "");
-    button.type = "button";
-    button.lang = "my";
+    const sample = make("span", "sample", "");
+    sample.lang = "my";
+    const other = []; // the typed words that are read differently
+    let end = -1;
     for (const word of words) {
       const same = sentence.words.some((w) => w.start === word.start && w.text === word.text);
-      button.append(word.gap ? " " : "", make("span", same ? "same" : "", word.text));
+      sample.append(word.gap ? " " : "", make("span", same ? "same" : "", word.text));
+      if (same) continue;
+      const from = sentence.text.slice(end, word.start).trim() || end < 0 ? word.start : end;
+      if (from === end) other.push(other.pop() + sentence.text.slice(end, word.end));
+      else other.push(sentence.text.slice(word.start, word.end));
+      end = word.end;
     }
-    button.onclick = () => choose(sentence, words);
-    options.append(button);
+    addChoice(sample, make("span", "label", other.join(", ")), sentence, words);
   }
-  $("about").textContent = options.childElementCount ? "Or did you mean" : "";
+  $("about").textContent = "Or did you mean";
+  $("choices").hidden = !options.childElementCount;
 }
 
 async function drawWords() {
@@ -246,12 +263,10 @@ async function drawWords() {
     const label = text(words).trim();
     if (!label || seen.has(label)) return;
     seen.add(label);
-    const button = make("button", `option ${className}`, label);
-    button.type = "button";
-    if (className === "") button.lang = "my";
-    button.ariaPressed = String(label === text(now).trim());
-    button.onclick = () => choose(sentence, words);
-    options.append(button);
+    const sample = make("span", `sample ${className}`, label);
+    if (className === "") sample.lang = "my";
+    const note = className ? make("span", "tag", "As typed") : "";
+    addChoice(sample, note, sentence, words).ariaPressed = String(label === text(now).trim());
   };
   add(now, letter(now[0].text) ? "latin" : "");
   for (const words of found.readings) {
@@ -264,7 +279,8 @@ async function drawWords() {
   while (letter(sentence.text[to])) to++;
   const kept = sentence.text.slice(from, to);
   if (!kept.includes(" ")) add([{ start: from, end: to, text: kept, gap: false }], "latin");
-  $("about").textContent = `Instead of “${typed.value.slice(start, end)}”`;
+  $("about").textContent = `Choices for “${typed.value.slice(start, end)}”`;
+  $("choices").hidden = false;
 }
 
 // ---- Choosing
@@ -311,7 +327,8 @@ typed.addEventListener("keydown", (event) => {
 });
 
 options.addEventListener("keydown", (event) => {
-  const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  const across = getComputedStyle(options).gridTemplateColumns.split(" ").length;
+  const by = { ArrowDown: across, ArrowRight: 1, ArrowUp: -across, ArrowLeft: -1 }[event.key];
   if (!by) return;
   event.preventDefault();
   const next = step([...options.children], document.activeElement, by);
@@ -344,8 +361,9 @@ function changed() {
   carryOver(before, typed.value);
   before = typed.value;
   picked = null;
-  typed.style.height = "auto";
-  typed.style.height = `${typed.scrollHeight + 2}px`;
+  const letters = typed.value.length;
+  document.body.dataset.length = letters > 60 ? "long" : letters > 16 ? "medium" : "short";
+  fit();
   if (!typed.value.trim()) {
     shown = [];
     learned.clear();
@@ -355,6 +373,13 @@ function changed() {
   else if (typed.value.trim()) $("status").textContent = LOADING;
 }
 typed.addEventListener("input", changed);
+
+/** Makes the box as tall as what is in it. */
+function fit() {
+  typed.style.height = "auto";
+  typed.style.height = `${typed.scrollHeight}px`;
+}
+addEventListener("resize", fit);
 
 let last;
 document.addEventListener("selectionchange", () => {
@@ -371,8 +396,8 @@ function write(message) {
   typed.focus();
   changed();
 }
-for (const example of document.querySelectorAll(".example")) {
-  example.onclick = () => write(example.querySelector("span").textContent);
+for (const example of $("examples").children) {
+  example.onclick = () => write(example.querySelector(".label span").textContent);
 }
 $("clear").onclick = () => write("");
 

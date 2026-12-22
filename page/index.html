@@ -6,52 +6,57 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>neoburglish: type Burmese in Latin letters</title>
 <meta name="description" content="Type Burmese in Latin letters and get Unicode Burmese. Runs on your own device.">
-<meta name="theme-color" content="#0e4a37">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="Padauk-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="NotoSansMyanmar-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script src="app.js" type="module"></script>
 </head>
-<body>
+<body class="empty">
 <header>
-  <div class="column">
-    <p class="name">neoburglish</p>
-    <h1><label for="typed">Type Burmese in Latin letters</label></h1>
-    <textarea id="typed" rows="1" autofocus autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
-  </div>
+  <p id="name">neoburglish</p>
+  <p id="status" role="status"></p>
+  <button type="button" id="clear" class="pill" disabled>Clear</button>
+  <button type="button" id="copy" class="pill" disabled>Copy</button>
 </header>
 
-<main class="column">
-  <p id="status" role="status"></p>
+<main>
+  <div class="pair">
+    <section class="cell">
+      <textarea id="typed" class="sample" rows="1" autofocus placeholder="nay kaung lar" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <h1 class="label"><label for="typed">Type Burmese in Latin letters</label> <small>Stays on this device</small></h1>
+    </section>
+    <section class="cell">
+      <p id="result" class="sample" lang="my" aria-label="Burmese" aria-live="polite"></p>
+      <p class="label"><span id="tip"></span> <small id="guesses"></small></p>
+    </section>
+  </div>
 
-  <section id="start" aria-label="Examples">
-    <button type="button" class="example"><span>nay kaung lar</span> <b lang="my">နေကောင်းလား</b></button>
-    <button type="button" class="example"><span>bar loke nay le</span> <b lang="my">ဘာလုပ်နေလဲ</b></button>
-    <button type="button" class="example"><span>ny kg lr</span> <b lang="my">နေကောင်းလား</b></button>
+  <section id="choices" hidden>
+    <h2 id="about"></h2>
+    <div id="options" class="grid" role="group" aria-labelledby="about"></div>
   </section>
 
-  <section id="written" hidden>
-    <p id="result" lang="my" aria-label="Burmese" aria-live="polite"></p>
-    <div class="actions">
-      <button type="button" id="copy">Copy</button>
-      <button type="button" id="clear">Clear</button>
-      <p id="hint"></p>
-    </div>
-    <div id="choices">
-      <h2 id="about"></h2>
-      <div id="options" role="group" aria-labelledby="about"></div>
-    </div>
+  <section id="examples" class="grid" aria-label="Examples">
+    <button type="button" class="cell"><b class="sample" lang="my">မင်္ဂလာပါ</b><span class="label"><span>mingalarpar</span> <small>Hello</small></span></button>
+    <button type="button" class="cell"><b class="sample" lang="my">နေကောင်းလား</b><span class="label"><span>nay kaung lar</span> <small>How are you?</small></span></button>
+    <button type="button" class="cell"><b class="sample" lang="my">ဘာလုပ်နေလဲ</b><span class="label"><span>bar loke nay le</span> <small>What are you doing?</small></span></button>
+    <button type="button" class="cell"><b class="sample" lang="my">ထမင်းစားပြီးပြီလား</b><span class="label"><span>htamin sar pyi pyi lar</span> <small>Have you eaten?</small></span></button>
+    <button type="button" class="cell"><b class="sample" lang="my">ကျေးဇူးတင်ပါတယ်</b><span class="label"><span>kyayzu tin par tal</span> <small>Thank you</small></span></button>
+    <button type="button" class="cell"><b class="sample" lang="my">ချစ်တယ်</b><span class="label"><span>chit tal</span> <small>I love you</small></span></button>
+    <button type="button" class="cell"><b class="sample" lang="my">မသိဘူး</b><span class="label"><span>ma thi bu</span> <small>I don’t know</small></span></button>
+    <button type="button" class="cell"><b class="sample" lang="my">နေကောင်းလား</b><span class="label"><span>ny kg lr</span> <small>How are you, in shorthand</small></span></button>
   </section>
 </main>
 
-<footer class="column">
-  <p>Everything runs on this device. What you type is never sent anywhere.</p>
-  <p>
-    <label><input type="checkbox" id="learning"> Learn how I spell</label>
-    <button type="button" id="forget" hidden>Forget what it learned</button>
+<footer>
+  <p class="controls">
+    <label><input type="checkbox" role="switch" id="learning"> Learn how I spell</label>
+    <button type="button" id="forget" class="pill" hidden>Forget</button>
   </p>
-  <p class="small">When you copy a message, the page counts how you spelled each sound, and leans towards your spelling next time. The counts stay in this browser. Your messages aren’t kept.</p>
-  <p class="small"><a href="https://github.com/khzaw/neoburglish">Source code</a> <a href="licences.txt">Licences</a></p>
+  <p>When you copy a message, the page counts how you spelled each sound, and leans towards your spelling next time. The counts stay in this browser. Your messages aren’t kept.</p>
+  <p class="links"><a href="https://github.com/khzaw/neoburglish">Source code</a> <a href="licences.txt">Licences</a></p>
 </footer>
 </body>
 </html>

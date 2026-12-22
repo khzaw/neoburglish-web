@@ -15,8 +15,8 @@ gzip -9 --no-name --stdout data/model.bin > web/dist/model.bin.gz
   cat LICENSE
   printf '\n\nWord counts from myWord, https://github.com/ye-kyaw-thu/myWord\n\n'
   sed 's/^Copyright .*/Copyright (c) 2021 Ye Kyaw Thu/' LICENSE
-  printf '\n\nPadauk font\n\n'
-  cat web/page/Padauk-OFL.txt
+  printf '\n\nNoto Sans Myanmar font\n\n'
+  cat web/page/NotoSansMyanmar-OFL.txt
 } > web/dist/licences.txt
-rm web/dist/Padauk-OFL.txt
+rm web/dist/NotoSansMyanmar-OFL.txt
 echo "web/dist is ready"
