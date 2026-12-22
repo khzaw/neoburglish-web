@@ -4,7 +4,8 @@ cache-control-headers = false
 [advanced]
 
 # File names stay the same between versions, so browsers check for a newer one.
+# Cloudflare gives files it stores a lifetime of its own. It leaves private ones alone.
 [[advanced.headers]]
 source = "**/*"
 [advanced.headers.headers]
-Cache-Control = "no-cache"
+Cache-Control = "private, no-cache"
