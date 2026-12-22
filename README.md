@@ -1,0 +1,48 @@
+# neoburglish-web
+
+A web page for typing Burmese in Latin letters.
+
+It runs the [neoburglish](https://github.com/khzaw/neoburglish) engine in the
+browser, so what you type stays on your device. Type on top, and copy the
+Burmese from below. Tap a word to change it or to keep it in English.
+
+## Build
+
+Needs Rust 1.85 or newer, `curl` and `sha256sum`.
+
+```sh
+git clone --recurse-submodules https://github.com/khzaw/neoburglish-web
+cd neoburglish-web
+rustup target add wasm32-unknown-unknown
+./build.sh
+python3 -m http.server --directory dist
+```
+
+Then open <http://localhost:8000>. `dist` holds plain files that any web server
+can serve.
+
+`docker build -t neoburglish .` puts the page in a container that serves it on
+port 8080. Every push to `master` publishes one as `ghcr.io/khzaw/neoburglish`.
+
+## Files
+
+| File | Job |
+|---|---|
+| `page/index.html`, `page/style.css` | The page |
+| `page/app.js` | Typing, choosing words and copying |
+| `page/worker.js` | Runs the engine without holding up typing |
+| `src/lib.rs` | Lets JavaScript call the engine |
+| `engine` | The engine, as a submodule at a fixed version |
+| `Dockerfile`, `sws.toml` | The container and its web server settings |
+
+To move to the latest engine:
+
+```sh
+git submodule update --remote engine
+./build.sh
+```
+
+## Licence
+
+The code is under the [MIT License](LICENSE). The Noto Sans Myanmar font is under
+the [SIL Open Font License](page/NotoSansMyanmar-OFL.txt).

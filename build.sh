@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
-# Builds the web page into web/dist. Needs data/model.bin; see README.md.
+# Builds the page into dist/.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")"
+export CARGO_TARGET_DIR="$PWD/target"
 
+[ -e engine/Cargo.toml ] || git submodule update --init
+[ -e engine/data/raw/bigram-word.txt ] || engine/data/fetch.sh
+(
+  cd engine
+  cargo run --release --bin build-model -- \
+    data/raw data/customary.tsv data/names.tsv data/model.bin
+)
 target=wasm32-unknown-unknown
-cargo build --release --package neoburglish-web --target "$target"
+cargo build --release --target "$target"
 
-rm -rf web/dist
-cp -r web/page web/dist
-cp "target/$target/release/neoburglish_web.wasm" web/dist/engine.wasm
-gzip -9 --no-name --stdout data/model.bin > web/dist/model.bin.gz
+rm -rf dist
+cp -r page dist
+cp "target/$target/release/neoburglish_web.wasm" dist/engine.wasm
+gzip -9 --no-name --stdout engine/data/model.bin > dist/model.bin.gz
 {
   printf 'neoburglish, https://github.com/khzaw/neoburglish\n\n'
   cat LICENSE
   printf '\n\nWord counts from myWord, https://github.com/ye-kyaw-thu/myWord\n\n'
   sed 's/^Copyright .*/Copyright (c) 2021 Ye Kyaw Thu/' LICENSE
   printf '\n\nNoto Sans Myanmar font\n\n'
-  cat web/page/NotoSansMyanmar-OFL.txt
-} > web/dist/licences.txt
-rm web/dist/NotoSansMyanmar-OFL.txt
-echo "web/dist is ready"
+  cat page/NotoSansMyanmar-OFL.txt
+} > dist/licences.txt
+rm dist/NotoSansMyanmar-OFL.txt
+echo "dist is ready"

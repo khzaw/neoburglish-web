@@ -10,4 +10,9 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-neoburglish = { path = ".." }
+neoburglish = { path = "engine" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
