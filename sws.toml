@@ -1,0 +1,10 @@
+[general]
+cache-control-headers = false
+
+[advanced]
+
+# File names stay the same between versions, so browsers check for a newer one.
+[[advanced.headers]]
+source = "**/*"
+[advanced.headers.headers]
+Cache-Control = "no-cache"
