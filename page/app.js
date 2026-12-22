@@ -1,12 +1,9 @@
 const $ = (id) => document.getElementById(id);
-const typed = $("typed");
-const result = $("result");
-const options = $("options");
+const [typed, result, written, choices] = ["typed", "result", "written", "choices"].map($);
 
 /** Words less likely than this to be right are underlined. */
 const UNSURE = 0.6;
-const READINGS = 5;
-const WORDS = 11;
+const CHOICES = 7;
 
 // ---- The engine, in its own thread
 
@@ -28,36 +25,38 @@ worker.onmessage = ({ data: { id, answer, error } }) => {
 };
 worker.onerror = () => failed();
 
-// ---- What is remembered between visits
+// ---- What the browser remembers. The draft lasts as long as the tab.
 
-const saved = {
-  get(key) {
-    try { return localStorage.getItem(`neoburglish.${key}`) ?? ""; } catch { return ""; }
-  },
-  set(key, value) {
-    try {
-      if (value) localStorage.setItem(`neoburglish.${key}`, value);
-      else localStorage.removeItem(`neoburglish.${key}`);
-    } catch { /* The browser keeps nothing; the page still works. */ }
-  },
-};
+function store(kind) {
+  const name = (key) => `neoburglish.${key}`;
+  return {
+    get(key) {
+      try { return window[kind].getItem(name(key)) ?? ""; } catch { return ""; }
+    },
+    set(key, value) {
+      try {
+        if (value) window[kind].setItem(name(key), value);
+        else window[kind].removeItem(name(key));
+      } catch { /* Nothing is kept, and the page still works. */ }
+    },
+  };
+}
+const saved = store("localStorage");
+const draft = store("sessionStorage");
 
 // ---- State
 
 let ready = false;
 let before = ""; // the text the chosen words belong to
 let chosen = []; // {start, end, text, gap}: words the writer picked
-let shown = []; // {start, text, words, others}: the sentences on the page
-let picked = null; // {start, end}: the word whose options are open
+let shown = []; // {start, end, text, words, node}: the sentences on the page
 let learned = new Set();
+let cleared = null; // what Clear took away
 
 const letter = (c) => /[a-z]/i.test(c ?? "");
-const inside = (word, { start, end }) => word.start >= start && word.end <= end;
-const apart = (word, { start, end }) => word.end <= start || word.start >= end;
 const shift = (words, by) => words.map((w) => ({ ...w, start: w.start + by, end: w.end + by }));
 const text = (words) => words.map((w) => (w.gap ? " " : "") + w.text).join("");
 
-/** Sentences are read on their own, so only the one being typed is read again. */
 function sentences(message) {
   const found = [];
   for (const part of message.matchAll(/[^.?!။\n]*[.?!။\n]+|[^.?!။\n]+$/g)) {
@@ -85,326 +84,315 @@ function carryOver(old, now) {
 
 // ---- Reading
 
-let reading = false;
+let reading = null; // resolves once the page shows what is typed
 let again = false;
 
 /** Reads what is typed now. While that runs, only the latest text waits. */
-async function update() {
+function update() {
   if (!ready) return;
-  if (reading) {
-    again = true;
-    return;
-  }
-  reading = true;
-  do {
+  again = true;
+  reading ??= readAll().finally(() => {
+    reading = null;
+    document.body.classList.remove("reading");
+  });
+}
+
+async function readAll() {
+  document.body.classList.add("reading");
+  while (again) {
     again = false;
     const message = typed.value;
     const parts = sentences(message);
-    const asked = parts.flatMap((part) => {
-      const fixed = shift(chosen.filter((w) => inside(w, part)), -part.start);
-      const plain = { text: part.text, fixed: [], limit: READINGS };
-      return [{ ...plain, fixed }, plain];
-    });
-    let answers;
+    const asked = parts.map((part) => ({
+      text: part.text,
+      fixed: shift(chosen.filter((w) => w.start >= part.start && w.end <= part.end), -part.start),
+    }));
     try {
-      answers = await ask("read", { parts: asked });
+      const answers = await ask("best", { parts: asked });
+      again ||= answers.some((answer) => !answer.done);
+      if (!typed.value.trim()) continue;
+      shown = parts.map((part, i) => ({ ...part, words: answers[i].words }));
+      draw();
     } catch (error) {
       console.error(error);
-      if (!(await restart())) break;
       chosen = [];
-      again = true;
-      continue;
+      again = await restart();
     }
-    if (message !== typed.value) {
-      again = true;
-      continue;
-    }
-    shown = parts.map((part, i) => {
-      const [around, free] = [answers[2 * i], answers[2 * i + 1]];
-      const [best, ...rest] = around.readings;
-      return {
-        ...part,
-        words: best.map((word, j) => ({ ...word, sure: around.sure[j] })),
-        others: [...rest, ...free.readings],
-      };
-    });
-    draw();
-  } while (again);
-  reading = false;
+  }
 }
 
 let restarts = 0;
 async function restart() {
   if (++restarts > 3) return failed();
-  try {
-    await ask("open", { person: saved.get("person") });
-    return true;
-  } catch {
-    return failed();
-  }
+  return ask("open", { person: saved.get("person") }).then(() => true, failed);
 }
 
 function failed() {
   ready = false;
-  $("status").textContent = "The page couldn’t load. Check your connection and reload.";
+  $("status").textContent = "Couldn’t load. Reload.";
   return false;
 }
 
 // ---- Drawing
 
-function make(tag, className, content) {
+function make(tag, className, content = "") {
   const node = document.createElement(tag);
   node.className = className;
   node.append(content);
   return node;
 }
 
-function draw() {
-  const empty = !typed.value.trim();
-  document.body.classList.toggle("empty", empty);
-  $("examples").hidden = !empty;
-  $("clear").disabled = empty;
-  $("copy").disabled = empty || !shown.length;
-  result.replaceChildren();
-  let unsure = false;
-  let first = true;
-  for (const { start, text: source, words } of shown) {
-    for (const word of words) {
-      if (word.gap) result.append(" ");
-      if (!letter(source[word.start])) {
-        result.append(word.text);
-        continue;
-      }
-      const node = make("span", "word", word.text);
-      const at = { start: word.start + start, end: word.end + start };
-      node.dataset.start = at.start;
-      node.dataset.end = at.end;
-      node.role = "button";
-      node.tabIndex = first ? 0 : -1;
-      first = false;
-      if (word.sure < UNSURE) {
-        node.classList.add("unsure");
-        unsure = true;
-      }
-      if (picked?.start === at.start && picked.end === at.end) node.classList.add("picked");
-      result.append(node, document.createElement("wbr"));
+function drawSentence({ text: source, words }) {
+  const node = make("span", "sentence");
+  words.forEach((word, i) => {
+    if (word.gap) node.append(" ");
+    if (!letter(source[word.start])) {
+      node.append(make("span", "", word.text));
+      return;
     }
-  }
-  if (picked && !result.querySelector(".picked")) picked = null;
-  $("tip").textContent = first ? "" : "Tap a word to change it";
-  $("guesses").textContent = unsure ? "Underlined words are guesses" : "";
-  drawChoices();
+    const span = make("span", word.sure < UNSURE ? "word unsure" : "word", word.text);
+    span.role = "button";
+    span.tabIndex = -1;
+    span.dataset.word = i;
+    node.append(span, document.createElement("wbr"));
+  });
+  return node;
 }
 
-/** The sentence that `at` is in. */
+let drawn = new Map(); // sentences already on the page, by what they say
+
+function draw() {
+  const old = drawn;
+  drawn = new Map();
+  for (const sentence of shown) {
+    const key = JSON.stringify([sentence.text, sentence.words]);
+    sentence.node = old.get(key)?.pop() ?? drawSentence(sentence);
+    drawn.set(key, [...(drawn.get(key) ?? []), sentence.node]);
+  }
+  result.replaceChildren(...shown.map((s) => s.node));
+  $("hint").hidden = Boolean(saved.get("tapped")) || !result.querySelector(".unsure");
+  draft.set("draft", typed.value && JSON.stringify({ message: typed.value, chosen }));
+  follow();
+}
+
 const sentenceAt = (at) => shown.find((s) => at <= s.end) ?? shown.at(-1);
 
-function drawChoices() {
-  if (picked) drawWords();
-  else drawReadings();
-}
-
-/** A choice in the grid: a sample and a note about it. */
-function addChoice(sample, note, sentence, words) {
-  const button = make("button", "cell", "");
-  button.type = "button";
-  button.append(sample, note);
-  button.onclick = () => choose(sentence, words);
-  options.append(button);
-  return button;
-}
-
-function drawReadings() {
-  const sentence = sentenceAt(typed.selectionStart);
-  options.replaceChildren();
-  options.classList.remove("words");
-  const seen = new Set([text(sentence?.words ?? [])]);
-  for (const words of sentence?.others ?? []) {
-    if (seen.has(text(words)) || seen.size === READINGS) continue;
-    seen.add(text(words));
-    const sample = make("span", "sample", "");
-    sample.lang = "my";
-    const other = []; // the typed words that are read differently
-    let end = -1;
-    for (const word of words) {
-      const same = sentence.words.some((w) => w.start === word.start && w.text === word.text);
-      sample.append(word.gap ? " " : "", make("span", same ? "same" : "", word.text));
-      if (same) continue;
-      const from = sentence.text.slice(end, word.start).trim() || end < 0 ? word.start : end;
-      if (from === end) other.push(other.pop() + sentence.text.slice(end, word.end));
-      else other.push(sentence.text.slice(word.start, word.end));
-      end = word.end;
-    }
-    addChoice(sample, make("span", "label", other.join(", ")), sentence, words);
+/** Keeps the sentence being typed in view, and lit. */
+function follow() {
+  const active = document.activeElement === typed;
+  result.classList.toggle("follow", active && shown.length > 1);
+  if (!active) return;
+  const here = sentenceAt(typed.selectionStart)?.node;
+  for (const { node } of shown) node.classList.toggle("here", node === here);
+  if (typed.selectionStart === typed.value.length) {
+    for (const pane of [$("writing"), written]) pane.scrollTop = pane.scrollHeight;
+  } else {
+    here?.scrollIntoView({ block: "nearest" });
   }
-  $("about").textContent = "Or did you mean";
-  $("choices").hidden = !options.childElementCount;
 }
+document.addEventListener("selectionchange", follow);
+typed.addEventListener("focus", follow);
+typed.addEventListener("blur", follow);
 
-async function drawWords() {
-  const { start, end } = picked;
-  const sentence = sentenceAt(start + 1);
-  const at = { start: start - sentence.start, end: end - sentence.start };
-  const now = sentence.words.filter((w) => inside(w, at));
-  const fixed = sentence.words.filter((w) => apart(w, at) && letter(sentence.text[w.start]));
-  let found;
-  try {
-    [found] = await ask("read", { parts: [{ text: sentence.text, fixed, limit: WORDS }] });
-  } catch (error) {
-    console.error(error);
-    return;
-  }
-  if (picked?.start !== start || picked.end !== end || !shown.includes(sentence)) return;
+// ---- Choices for a word, in a dropdown under it
 
-  options.replaceChildren();
-  options.classList.add("words");
+let picked = null; // {span, sentence, index}
+let closed = { at: 0 };
+
+async function openChoices(span) {
+  const sentence = shown.find((s) => s.node === span.parentNode);
+  if (!sentence) return;
+  const index = Number(span.dataset.word);
+  const { words, text: source } = sentence;
+  const word = words[index];
+  // Only the words next to it bear on it, so only those are read with it.
+  const near = [words[index - 1], words[index + 1]].filter(Boolean);
+  const from = near[0]?.start < word.start ? near[0].start : 0;
+  const to = near.at(-1)?.end > word.end ? near.at(-1).end : source.length;
+  const now = (picked = { span, sentence, index });
+  const readings = await ask("choices", {
+    text: source.slice(from, to),
+    fixed: shift(near.filter((w) => letter(source[w.start])), -from),
+    limit: CHOICES,
+  }).catch(() => []);
+  if (picked !== now || !span.isConnected) return;
+
+  choices.replaceChildren();
   const seen = new Set();
-  const add = (words, className) => {
-    const label = text(words).trim();
+  const add = (option, latin) => {
+    const label = text(option).trim();
     if (!label || seen.has(label)) return;
     seen.add(label);
-    const sample = make("span", `sample ${className}`, label);
-    if (className === "") sample.lang = "my";
-    const note = className ? make("span", "tag", "As typed") : "";
-    addChoice(sample, note, sentence, words).ariaPressed = String(label === text(now).trim());
+    const row = make("button", latin ? "row latin" : "row", label);
+    row.type = "button";
+    row.role = "option";
+    if (!latin) row.lang = "my";
+    row.ariaSelected = String(label === word.text);
+    row.onclick = () => choose(sentence, option);
+    choices.append(row);
   };
-  add(now, letter(now[0].text) ? "latin" : "");
-  for (const words of found.readings) {
-    const here = words.filter((w) => inside(w, at));
-    if (here.length && !letter(here[0].text)) add(here, "");
+  add([word], letter(word.text[0]));
+  for (const reading of readings) {
+    const option = shift(reading, from).filter((w) => w.start >= word.start && w.end <= word.end);
+    if (option.length && !letter(option[0].text[0])) add(option, false);
   }
   // The whole word as typed, for English in a Burmese message.
-  let [from, to] = [at.start, at.end];
-  while (letter(sentence.text[from - 1])) from--;
-  while (letter(sentence.text[to])) to++;
-  const kept = sentence.text.slice(from, to);
-  if (!kept.includes(" ")) add([{ start: from, end: to, text: kept, gap: false }], "latin");
-  $("about").textContent = `Choices for “${typed.value.slice(start, end)}”`;
-  $("choices").hidden = false;
+  let [start, end] = [word.start, word.end];
+  while (letter(source[start - 1])) start--;
+  while (letter(source[end])) end++;
+  const kept = source.slice(start, end);
+  if (!kept.includes(" ")) add([{ start, end, text: kept, gap: false }], true);
+
+  span.classList.add("picked");
+  if (!choices.matches(":popover-open")) choices.showPopover();
+  place();
+  choices.querySelector("[aria-selected=true]")?.focus({ preventScroll: true });
+  saved.set("tapped", "yes");
+  $("hint").hidden = true;
 }
 
-// ---- Choosing
+/** Puts the dropdown under its word, or above it if there's no room. */
+function place() {
+  if (!picked) return;
+  const gap = 8;
+  const word = picked.span.getBoundingClientRect();
+  const height = window.visualViewport?.height ?? innerHeight;
+  choices.style.maxHeight = "none";
+  const { width, height: wanted } = choices.getBoundingClientRect();
+  const below = height - word.bottom - 2 * gap;
+  const above = word.top - 2 * gap;
+  const up = below < Math.min(wanted, 190) && above > below;
+  const tall = Math.min(wanted, up ? above : below);
+  choices.style.maxHeight = `${tall}px`;
+  choices.style.top = `${up ? word.top - gap - tall : word.bottom + gap}px`;
+  choices.style.left = `${Math.max(gap, Math.min(word.left - 17, innerWidth - width - gap))}px`;
+}
+
+choices.addEventListener("beforetoggle", ({ newState }) => {
+  if (newState !== "closed" || !picked) return;
+  picked.span.classList.remove("picked");
+  closed = { span: picked.span, at: performance.now() };
+  picked = null;
+});
+
+result.addEventListener("click", ({ target }) => {
+  const span = target.closest(".word");
+  if (!span || !getSelection().isCollapsed) return;
+  // The same tap has just closed this word's choices.
+  if (span === closed.span && performance.now() - closed.at < 400) return;
+  openChoices(span);
+});
+written.addEventListener("scroll", place);
+
+// Going back to the text would bring up the keyboard of a phone.
+let touched = false;
+addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch"), true);
 
 /** Fixes these words of a sentence. The words around them are read again. */
 function choose(sentence, words) {
-  const kept = shift(words.filter((w) => letter(sentence.text[w.start])), sentence.start);
-  chosen = chosen.filter((old) => kept.every((word) => apart(old, word))).concat(kept);
-  const keyboard = document.activeElement?.matches(":focus-visible");
-  const word = picked;
-  picked = null;
-  update().then(() => {
-    if (!keyboard) return;
-    const node = word && result.querySelector(`[data-start="${word.start}"]`);
-    (node ?? typed).focus();
-  });
+  const kept = shift(words, sentence.start);
+  chosen = chosen
+    .filter((old) => kept.every((w) => old.end <= w.start || old.start >= w.end))
+    .concat(kept.map(({ start, end, text, gap }) => ({ start, end, text, gap })));
+  choices.hidePopover();
+  if (!touched) typed.focus({ preventScroll: true });
+  update();
 }
 
-function pick(node) {
-  const at = { start: Number(node.dataset.start), end: Number(node.dataset.end) };
-  const same = picked?.start === at.start && picked.end === at.end;
-  picked = same ? null : at;
-  for (const word of result.querySelectorAll(".word")) {
-    word.classList.toggle("picked", word === node && !same);
-  }
-  drawChoices();
-}
-
-result.addEventListener("click", (event) => {
-  const node = event.target.closest(".word");
-  if (node && getSelection().isCollapsed) pick(node);
-});
-
-// ---- Keys: down from the text to the choices, and back up with Escape
-
-const step = (nodes, from, by) => nodes[nodes.indexOf(from) + by];
+// ---- Keys: down opens the choices, left and right go from word to word
 
 typed.addEventListener("keydown", (event) => {
-  const atEnd = typed.selectionStart === typed.value.length;
-  if (event.key === "ArrowDown" && atEnd && options.firstChild) {
-    event.preventDefault();
-    options.firstChild.focus();
-  }
-});
-
-options.addEventListener("keydown", (event) => {
-  const across = getComputedStyle(options).gridTemplateColumns.split(" ").length;
-  const by = { ArrowDown: across, ArrowRight: 1, ArrowUp: -across, ArrowLeft: -1 }[event.key];
-  if (!by) return;
+  const at = typed.selectionStart;
+  if (event.key !== "ArrowDown" || !(event.altKey || at === typed.value.length)) return;
+  const sentence = sentenceAt(at);
+  const words = sentence ? [...sentence.node.querySelectorAll(".word")] : [];
+  const span = words.findLast((w) => sentence.start + sentence.words[w.dataset.word].start < at);
+  if (!span) return;
   event.preventDefault();
-  const next = step([...options.children], document.activeElement, by);
-  if (next) next.focus();
-  else if (by < 0) typed.focus();
+  openChoices(span);
 });
 
-result.addEventListener("keydown", (event) => {
-  const node = event.target.closest(".word");
-  if (!node) return;
-  const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-  if (by) step([...result.querySelectorAll(".word")], node, by)?.focus();
-  else if (event.key === "Enter" || event.key === " ") pick(node);
-  else if (event.key === "ArrowDown") options.firstChild?.focus();
-  else return;
+choices.addEventListener("keydown", (event) => {
+  const row = document.activeElement;
+  if (event.key === "ArrowDown") row.nextElementSibling?.focus();
+  else if (event.key === "ArrowUp") row.previousElementSibling?.focus();
+  else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    const words = [...result.querySelectorAll(".word")];
+    const next = words[words.indexOf(picked?.span) + (event.key === "ArrowLeft" ? -1 : 1)];
+    if (next) {
+      choices.hidePopover();
+      next.scrollIntoView({ block: "nearest" });
+      openChoices(next);
+    }
+  } else if (event.key === "Escape") {
+    choices.hidePopover();
+    typed.focus();
+  } else return;
   event.preventDefault();
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") return;
-  typed.focus();
-  if (!picked) return;
-  picked = null;
-  draw();
 });
 
 // ---- Typing
 
+/** Large while there is little text. Shrinking back takes a bit less text. */
+function size(letters) {
+  const now = document.body.dataset.length;
+  const slack = { short: [0, 0], medium: [15, 0], long: [15, 40] }[now];
+  return letters > 180 - slack[1] ? "long" : letters > 50 - slack[0] ? "medium" : "short";
+}
+
 function changed() {
-  carryOver(before, typed.value);
-  before = typed.value;
-  picked = null;
-  const letters = typed.value.length;
-  document.body.dataset.length = letters > 60 ? "long" : letters > 16 ? "medium" : "short";
-  fit();
-  if (!typed.value.trim()) {
+  const message = typed.value;
+  carryOver(before, message);
+  before = message;
+  const empty = !message.trim();
+  if (message) cleared = null;
+  document.body.classList.toggle("empty", empty);
+  document.body.classList.toggle("cleared", Boolean(cleared));
+  $("clear").ariaLabel = cleared ? "Undo" : "Clear";
+  document.body.dataset.length = size(message.length);
+  typed.parentNode.dataset.text = message;
+  follow();
+  if (empty) {
     shown = [];
     learned.clear();
     draw();
+    if (ready) ask("startAfresh");
   }
   if (ready) update();
-  else if (typed.value.trim()) $("status").textContent = LOADING;
+  else $("status").textContent = empty ? "" : "Loading";
 }
 typed.addEventListener("input", changed);
 
-/** Makes the box as tall as what is in it. */
-function fit() {
-  typed.style.height = "auto";
-  typed.style.height = `${typed.scrollHeight}px`;
-}
-addEventListener("resize", fit);
-
-let last;
-document.addEventListener("selectionchange", () => {
-  if (document.activeElement !== typed || picked || !shown.length) return;
-  const sentence = sentenceAt(typed.selectionStart);
-  if (sentence !== last) drawReadings();
-  last = sentence;
-});
-
-function write(message) {
+function write(message, words = []) {
   typed.value = message;
-  chosen = [];
+  chosen = words;
   before = message;
-  typed.focus();
   changed();
 }
-for (const example of $("examples").children) {
-  example.onclick = () => write(example.querySelector(".label span").textContent);
-}
-$("clear").onclick = () => write("");
+
+$("clear").onclick = () => {
+  if (cleared) {
+    write(cleared.message, cleared.chosen);
+  } else {
+    cleared = { message: typed.value, chosen };
+    write("");
+  }
+  typed.focus();
+};
+$("writing").onclick = ({ target }) => target !== typed && typed.focus();
+
+// The keyboard of a phone covers the page, so the page ends where it starts.
+window.visualViewport?.addEventListener("resize", () => {
+  if (visualViewport.scale === 1) document.body.style.height = `${visualViewport.height}px`;
+  follow();
+  place();
+});
 
 // ---- Copying, and learning from what was copied
 
 let copied;
 $("copy").onclick = async () => {
+  await reading;
   const message = shown.map((s) => text(s.words)).join("");
   try {
     await navigator.clipboard.writeText(message);
@@ -415,17 +403,17 @@ $("copy").onclick = async () => {
   }
   $("copy").textContent = "Copied";
   clearTimeout(copied);
-  copied = setTimeout(() => ($("copy").textContent = "Copy"), 1600);
+  copied = setTimeout(() => ($("copy").textContent = "Copy"), 1500);
   if ($("learning").checked) learn();
 };
 
 async function learn() {
-  const parts = shown
-    .map((s) => ({ text: s.text, words: s.words.filter((w) => letter(s.text[w.start])) }))
-    .filter((s) => s.words.length && !learned.has(`${s.text}\n${text(s.words)}`));
-  if (!parts.length) return;
-  for (const s of parts) learned.add(`${s.text}\n${text(s.words)}`);
-  saved.set("person", await ask("learn", { parts }));
+  const key = (s) => `${s.text}\n${text(s.words)}`;
+  const fresh = shown.filter((s) => !learned.has(key(s)));
+  for (const s of fresh) learned.add(key(s));
+  const words = fresh.flatMap((s) => shift(s.words.filter((w) => letter(s.text[w.start])), s.start));
+  if (!words.length) return;
+  saved.set("person", await ask("learn", { text: typed.value, words }));
   $("forget").hidden = false;
 }
 
@@ -436,13 +424,18 @@ $("forget").onclick = async () => {
   saved.set("person", "");
   learned.clear();
   $("forget").hidden = true;
+  $("menu").hidePopover();
   await ask("open", { person: "" });
   update();
 };
 
 // ---- Start
 
-const LOADING = "Loading the word list…";
+try {
+  const { message, chosen: words } = JSON.parse(draft.get("draft"));
+  write(message, words);
+} catch { /* No draft. */ }
+
 ask("open", { person: saved.get("person") })
   .catch(() => {
     // What was saved may be damaged. Try once more without it.
@@ -452,5 +445,5 @@ ask("open", { person: saved.get("person") })
   .then(() => {
     ready = true;
     $("status").textContent = "";
-    changed();
+    update();
   }, failed);
