@@ -1,0 +1,13 @@
+[package]
+name = "neoburglish-web"
+version = "0.1.0"
+edition = "2024"
+description = "The neoburglish engine for a web page"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+neoburglish = { path = ".." }

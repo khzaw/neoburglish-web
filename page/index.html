@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>neoburglish: type Burmese in Latin letters</title>
+<meta name="description" content="Type Burmese in Latin letters and get Unicode Burmese. Runs on your own device.">
+<meta name="theme-color" content="#0e4a37">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="Padauk-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <div class="column">
+    <p class="name">neoburglish</p>
+    <h1><label for="typed">Type Burmese in Latin letters</label></h1>
+    <textarea id="typed" rows="1" autofocus autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
+  </div>
+</header>
+
+<main class="column">
+  <p id="status" role="status"></p>
+
+  <section id="start" aria-label="Examples">
+    <button type="button" class="example"><span>nay kaung lar</span> <b lang="my">နေကောင်းလား</b></button>
+    <button type="button" class="example"><span>bar loke nay le</span> <b lang="my">ဘာလုပ်နေလဲ</b></button>
+    <button type="button" class="example"><span>ny kg lr</span> <b lang="my">နေကောင်းလား</b></button>
+  </section>
+
+  <section id="written" hidden>
+    <p id="result" lang="my" aria-label="Burmese" aria-live="polite"></p>
+    <div class="actions">
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="clear">Clear</button>
+      <p id="hint"></p>
+    </div>
+    <div id="choices">
+      <h2 id="about"></h2>
+      <div id="options" role="group" aria-labelledby="about"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="column">
+  <p>Everything runs on this device. What you type is never sent anywhere.</p>
+  <p>
+    <label><input type="checkbox" id="learning"> Learn how I spell</label>
+    <button type="button" id="forget" hidden>Forget what it learned</button>
+  </p>
+  <p class="small">When you copy a message, the page counts how you spelled each sound, and leans towards your spelling next time. The counts stay in this browser. Your messages aren’t kept.</p>
+  <p class="small"><a href="https://github.com/khzaw/neoburglish">Source code</a> <a href="licences.txt">Licences</a></p>
+</footer>
+</body>
+</html>
