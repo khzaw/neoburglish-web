@@ -80,6 +80,7 @@ let chosen = []; // {start, end, text, gap}: words the writer picked
 let shown = []; // {start, end, text, words, dressed, node}: the sentences on the page
 let learned = new Set();
 let kept = new Set((saved.get("kept") || ENGLISH).split(" ")); // words to leave in English
+let visited = []; // {start, end, text}: words in doubt that Tab has been to
 let picks = readPicks(); // "<word before>\t<letters>": the word chosen for them there
 let forgotten = null; // what Forget took away, until something new is learned
 
@@ -146,7 +147,7 @@ function sentences(message) {
   return found;
 }
 
-/** Keeps the chosen words that an edit didn't touch. */
+/** Keeps the chosen and visited words that an edit didn't touch. */
 function carryOver(old, now) {
   let front = 0;
   while (front < old.length && old[front] === now[front]) front++;
@@ -154,13 +155,14 @@ function carryOver(old, now) {
   const most = Math.min(old.length, now.length) - front;
   while (back < most && old[old.length - 1 - back] === now[now.length - 1 - back]) back++;
   const moved = now.length - old.length;
-  chosen = chosen.flatMap((word) => {
+  const carry = (words) => words.flatMap((word) => {
     const by = word.end <= front ? 0 : word.start >= old.length - back ? moved : null;
     if (by === null) return [];
     const same = letter(old[word.start - 1]) === letter(now[word.start + by - 1])
       && letter(old[word.end]) === letter(now[word.end + by]);
     return same ? shift([word], by) : [];
   });
+  [chosen, visited] = [carry(chosen), carry(visited)];
 }
 
 /**
@@ -491,19 +493,58 @@ function choose(sentence, words, typedAs) {
   update();
 }
 
-// ---- Keys: down opens the choices, a number takes one, left and right go from word to word
+// ---- Keys: down opens the choices, a number takes one, left and right go from
+// word to word, and Tab goes to the words in doubt
 
 let opening = null; // resolves once the choices that a key asked for are open
 
-/** Opens the choices for the word before the caret, once the page shows what is typed. */
-async function openLast() {
-  const [message, at] = [typed.value, typed.selectionStart];
+/** Opens choices with `open`, unless some are already on their way. */
+function bring(open) {
+  touched = false;
+  opening ??= open().finally(() => (opening = null));
+}
+
+/** Resolves once the page shows what is typed, to whether its writer is still there. */
+async function caughtUp() {
+  const message = typed.value;
   await reading;
-  if (typed.value !== message || document.activeElement !== typed) return;
+  return typed.value === message && document.activeElement === typed;
+}
+
+function goTo(span) {
+  span.scrollIntoView({ block: "nearest" });
+  return openChoices(span);
+}
+
+/** Opens the choices for the word before the caret. */
+async function openLast() {
+  const at = typed.selectionStart;
+  if (!(await caughtUp())) return;
   const sentence = sentenceAt(at);
   const words = sentence ? [...sentence.node.querySelectorAll(".word")] : [];
   const span = words.findLast((w) => sentence.start + sentence.words[w.dataset.word].start < at);
   if (span) await openChoices(span);
+}
+
+/**
+ * Opens the choices for the next word in doubt after `from`, or the one before
+ * it. After the last come those it hasn't been to: a choice can put the words
+ * around it in doubt. All of them are between the field and Copy, as Tab goes.
+ */
+async function openUnsure(from, back) {
+  const places = shown.flatMap(({ start, node, words }) =>
+    [...node.querySelectorAll(".unsure")].map((span) => ({ span, ...shift([words[span.dataset.word]], start)[0] })));
+  const isNew = (w) => !visited.some((old) => old.start === w.start && old.text === w.text);
+  const next = back
+    ? places.findLast((w) => w.start < from)
+    : places.find((w) => w.start > from) ?? places.find(isNew);
+  if (!next) {
+    visited = [];
+    return (back ? typed : $("copy")).focus();
+  }
+  const { span, start, end, text } = next;
+  visited.push({ start, end, text });
+  await goTo(span);
 }
 
 /** The number on a key. If the key gives something else, such as ၁ or a French &, its place counts. */
@@ -516,7 +557,10 @@ function take(number) {
   if (choices.matches(":popover-open")) choices.children[number - 1]?.click();
 }
 
+const isTab = ({ key, ctrlKey, metaKey, altKey }) => key === "Tab" && !(ctrlKey || metaKey || altKey);
+
 typed.addEventListener("keydown", (event) => {
+  if (event.isComposing) return;
   // A fast typist is ahead of the dropdown.
   const number = opening && numberOn(event);
   if (number) {
@@ -524,11 +568,14 @@ typed.addEventListener("keydown", (event) => {
     opening.then(() => take(number));
     return;
   }
-  if (event.key !== "ArrowDown") return;
-  if (!event.altKey && typed.selectionStart !== typed.value.length) return;
+  if (isTab(event) && !event.shiftKey) {
+    // Without words in doubt it goes where it always does.
+    if (!opening && !reading && !result.querySelector(".unsure")) return;
+    bring(async () => (await caughtUp()) && openUnsure());
+  } else if (event.key === "ArrowDown" && (event.altKey || typed.selectionStart === typed.value.length)) {
+    bring(openLast);
+  } else return;
   event.preventDefault();
-  touched = false;
-  opening ??= openLast().finally(() => (opening = null));
 });
 
 choices.addEventListener("keydown", (event) => {
@@ -542,9 +589,12 @@ choices.addEventListener("keydown", (event) => {
     const next = words[words.indexOf(picked?.span) + (event.key === "ArrowLeft" ? -1 : 1)];
     if (next) {
       choices.hidePopover();
-      next.scrollIntoView({ block: "nearest" });
-      openChoices(next);
+      bring(() => goTo(next));
     }
+  } else if (isTab(event) && picked) {
+    const from = picked.sentence.start + picked.sentence.words[picked.index].start;
+    choices.hidePopover();
+    bring(() => openUnsure(from, event.shiftKey));
   } else if (event.key === "Escape") {
     choices.hidePopover();
     typed.focus();
@@ -814,27 +864,74 @@ window.visualViewport?.addEventListener("resize", () => {
 
 // ---- Copying and sharing, and learning from what was taken
 
+const wholeText = () => shown.map((s) => join(s.words, (i) => face(s, i))).join("");
+
 /** The Burmese on the page, once it is all there. */
 async function finished() {
   await reading;
-  return shown.map((s) => join(s.words, (i) => face(s, i))).join("");
+  return wholeText();
 }
 
-let copied;
-$("copy").onclick = async () => {
-  const message = await finished();
+async function copy() {
+  if (!typed.value.trim() || !(reading || shown.length)) return;
+  const message = finished();
   try {
-    await navigator.clipboard.writeText(message);
+    // Safari allows this only right at the click or key, so the text comes later.
+    const text = message.then((said) => new Blob([said], { type: "text/plain" }));
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
   } catch {
+    await message;
     getSelection().selectAllChildren(result);
     if (!document.execCommand("copy")) return;
     getSelection().removeAllRanges();
   }
+  copied();
+}
+$("copy").onclick = copy;
+$("copy").title = /Mac|iP/.test(navigator.platform) ? "⌘ Return" : "Ctrl+Enter";
+
+let copiedAt;
+function copied() {
   $("copy").textContent = "Copied";
-  clearTimeout(copied);
-  copied = setTimeout(() => ($("copy").textContent = "Copy"), 1500);
+  clearTimeout(copiedAt);
+  copiedAt = setTimeout(() => ($("copy").textContent = "Copy"), 1500);
   learn();
-};
+}
+
+/** Whether everything is selected, in the field or in the Burmese. */
+function allSelected() {
+  const bare = (text) => text.replace(/\s/g, "");
+  const { selectionStart, selectionEnd, value } = typed;
+  if (document.activeElement === typed && selectionEnd > selectionStart) {
+    return bare(value) === bare(value.slice(selectionStart, selectionEnd));
+  }
+  const selected = bare(String(getSelection()));
+  return selected && selected === bare(result.textContent);
+}
+
+// To select all and copy is to take the Burmese, also from the field. A part
+// of what was typed is copied as it is.
+addEventListener("copy", (event) => {
+  if (!typed.value.trim() || !(reading || shown.length) || !allSelected()) return;
+  event.preventDefault();
+  if (reading) return copy();
+  event.clipboardData.setData("text/plain", wholeText());
+  copied();
+});
+
+addEventListener("keydown", (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;
+  if (event.target.closest("#menu")) return;
+  const all = event.key.toLowerCase() === "a" && event.target !== typed && shown.length;
+  if (!all && event.key !== "Enter") return;
+  event.preventDefault();
+  if (event.repeat) return;
+  // This can take the focus back to the field.
+  if (choices.matches(":popover-open")) choices.hidePopover();
+  if (!all) copy();
+  else if (document.activeElement === typed) typed.select();
+  else getSelection().selectAllChildren(result);
+});
 
 // On a phone, straight to the app it's meant for.
 $("share").hidden = !navigator.share || !matchMedia("(pointer: coarse)").matches;

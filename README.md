@@ -7,9 +7,17 @@ browser, so what you type stays on your device. The Burmese appears below what
 you type. Click or tap a word to change it or to keep it in English, then copy
 the result.
 
-It all works from the keyboard too. Down opens the choices for the word just
-typed, and a number takes one. Left and right go to the words next to it. In the
-middle of a text, Alt and Down open them for the word before the cursor.
+It all works from the keyboard too:
+
+| Key | What it does |
+|---|---|
+| Down | Opens the choices for the word just typed. In the middle of a text, Alt and Down do. |
+| 1 to 9 | Takes the choice with that number |
+| Left, Right | Goes to the choices for the word next to it |
+| Tab, Shift+Tab | Goes to the next or the previous underlined word, which are those it isn't sure of |
+| Ctrl+Enter or ⌘ Return | Copies the Burmese |
+
+Selecting all and copying takes the Burmese too, not the letters typed for it.
 
 Each word you change teaches it: the next time you type those letters after the
 same word, your choice comes first. It keeps those words on your device, and
