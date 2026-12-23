@@ -7,6 +7,9 @@ browser, so what you type stays on your device. The Burmese appears beside
 what you type on wide screens and below it on smaller screens. Click or tap
 a word to change it or to keep it in English, then copy the result.
 
+After the first visit it opens without a connection, and phones and computers can
+install it as an app.
+
 ## Build
 
 Needs Rust 1.85 or newer, `curl` and `sha256sum`.
@@ -22,6 +25,9 @@ python3 -m http.server --directory dist
 Then open <http://localhost:8000>. `dist` holds plain files that any web server
 can serve.
 
+Browsers keep the files for use offline. After a new build, the first reload
+fetches what changed and the second one shows it.
+
 `docker build -t neoburglish .` puts the page in a container that serves it on
 port 8080. Every push to `master` publishes one as `ghcr.io/khzaw/neoburglish`.
 
@@ -32,6 +38,7 @@ port 8080. Every push to `master` publishes one as `ghcr.io/khzaw/neoburglish`.
 | `page/index.html`, `page/style.css` | The page |
 | `page/app.js` | Typing, choosing words and copying |
 | `page/worker.js` | Runs the engine without holding up typing |
+| `page/sw.js` | Keeps the files for use offline |
 | `src/lib.rs` | Lets JavaScript call the engine |
 | `engine` | The engine, as a submodule at a fixed version |
 | `Dockerfile`, `sws.toml` | The container and its web server settings |

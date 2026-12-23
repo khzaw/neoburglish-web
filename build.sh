@@ -29,5 +29,10 @@ gzip -9 --no-name --stdout engine/data/model.bin > dist/model.bin.gz
   printf '\n\nNoto Sans Myanmar font\n\n'
   cat page/NotoSansMyanmar-OFL.txt
 } > dist/licences.txt
-rm dist/NotoSansMyanmar-OFL.txt
+rm dist/NotoSansMyanmar-OFL.txt dist/sw.js
+files=$(cd dist && sha256sum -- * | awk '{ printf "  \"%s\": \"%.16s\",\n", $2, $1 }')
+{
+  printf 'const FILES = {\n%s\n};\n\n' "$files"
+  cat page/sw.js
+} > dist/sw.js
 echo "dist is ready"

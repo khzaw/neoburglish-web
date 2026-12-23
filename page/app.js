@@ -590,4 +590,16 @@ ask("open", { person: saved.get("person") })
     ready = true;
     loaded();
     update();
-  }, failed);
+  }, failed)
+  .then(keepOffline);
+
+/** Keeps the files for use offline, now that they are here. */
+async function keepOffline() {
+  try {
+    const site = await navigator.serviceWorker.register("sw.js");
+    // This page has all its files, so a new version can take over for the next.
+    const takeOver = () => site.waiting?.postMessage("");
+    takeOver();
+    site.addEventListener("updatefound", () => site.installing?.addEventListener("statechange", takeOver));
+  } catch { /* The page still works with a connection. */ }
+}
