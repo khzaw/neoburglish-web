@@ -54,8 +54,8 @@ let chosen = []; // {start, end, text, gap}: words the writer picked
 let shown = []; // {start, end, text, words, node}: the sentences on the page
 let learned = new Set();
 let kept = new Set((saved.get("kept") || ENGLISH).split(" ")); // words to leave in English
+let forgotten = null; // what Forget took away, until something new is learned
 let spaces = saved.get("spaces") !== "off"; // whether to put them between phrases
-let cleared = null; // what Clear took away
 
 const letter = (c) => /[a-z]/i.test(c ?? "");
 const shift = (words, by) => words.map((w) => ({ ...w, start: w.start + by, end: w.end + by }));
@@ -108,7 +108,8 @@ function keep(word, inEnglish) {
   if (inEnglish) kept.add(word);
   else kept.delete(word);
   saved.set("kept", [...kept].join(" "));
-  $("forget").hidden = false;
+  forgotten = null;
+  showForget();
 }
 
 // ---- Reading
@@ -330,6 +331,7 @@ addEventListener("pointerdown", (event) => (touched = event.pointerType === "tou
  * around them are read again.
  */
 function choose(sentence, words, typedAs) {
+  remember(typedAs);
   const picks = shift(words, sentence.start);
   chosen = chosen
     .filter((old) => picks.every((w) => old.end <= w.start || old.start >= w.end))
@@ -372,17 +374,77 @@ choices.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
+// ---- Undo. The browser's own knows only typing, so the page has one for everything.
+
+let past = []; // what each step changed from
+let future = []; // what was undone
+let joins = null; // {kind, at}: the typing that more of the same is one step with
+
+const snapshot = (word, at = typed.selectionStart) =>
+  ({ message: before, chosen, at, word, inEnglish: kept.has(word) });
+
+/** Call before a change. `word` is one that `keep` may be about to change. */
+function remember(word, at) {
+  past = [...past.slice(-499), snapshot(word, at)];
+  future = [];
+  joins = null;
+}
+
+function step(from, to) {
+  const last = from.pop();
+  if (!last) return;
+  to.push(snapshot(last.word));
+  joins = null;
+  if (last.word) keep(last.word, last.inEnglish);
+  write(last.message, last.chosen);
+  typed.setSelectionRange(last.at, last.at);
+}
+const undo = () => step(past, future);
+const redo = () => step(future, past);
+
+addEventListener("keydown", (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
+  const key = event.key.toLowerCase();
+  if (key === "z") event.shiftKey ? redo() : undo();
+  else if (key === "y" && event.ctrlKey) redo();
+  else return;
+  event.preventDefault();
+});
+$("undo").onclick = () => {
+  undo();
+  typed.focus();
+};
+
 // ---- Typing
+
+let caret = 0; // where it was before this edit
+typed.addEventListener("beforeinput", (event) => {
+  caret = typed.selectionStart;
+  // From a menu, or a shake of the phone.
+  const own = { historyUndo: undo, historyRedo: redo }[event.inputType];
+  if (!own) return;
+  event.preventDefault();
+  own();
+});
+
+/** Each word typed is one step to undo, and so is each run of deleting. */
+typed.addEventListener("input", ({ inputType }) => {
+  const at = typed.selectionStart;
+  const kind = inputType?.match(/^(insert(?=Text|Comp|Line)|delete(?!By))/)?.[0];
+  const newWord = kind === "insert" && /(^|\s)\S$/.test(typed.value.slice(0, at));
+  if (!kind || newWord || joins?.kind !== kind || joins.at !== caret) remember("", caret);
+  joins = { kind, at };
+  changed();
+});
 
 function changed() {
   const message = typed.value;
   carryOver(before, message);
   before = message;
   const empty = !message.trim();
-  if (message) cleared = null;
   document.body.classList.toggle("empty", empty);
-  document.body.classList.toggle("cleared", Boolean(cleared));
-  $("clear").ariaLabel = cleared ? "Undo" : "Clear";
+  $("undo").hidden = !past.length;
+  if (choices.matches(":popover-open")) choices.hidePopover();
   typed.parentNode.dataset.text = message;
   follow();
   if (empty) {
@@ -394,7 +456,6 @@ function changed() {
   if (ready) update();
   else $("status").textContent = empty ? "" : "Loading";
 }
-typed.addEventListener("input", changed);
 
 function write(message, words = []) {
   typed.value = message;
@@ -404,12 +465,8 @@ function write(message, words = []) {
 }
 
 $("clear").onclick = () => {
-  if (cleared) {
-    write(cleared.message, cleared.chosen);
-  } else {
-    cleared = { message: typed.value, chosen };
-    write("");
-  }
+  remember();
+  write("");
   typed.focus();
 };
 $("writing").onclick = ({ target }) => target !== typed && typed.focus();
@@ -447,7 +504,8 @@ async function learn() {
   const words = fresh.flatMap((s) => shift(s.words.filter((w) => letter(s.text[w.start])), s.start));
   if (!words.length) return;
   saved.set("person", await ask("learn", { text: typed.value, words }));
-  $("forget").hidden = false;
+  forgotten = null;
+  showForget();
 }
 
 $("spaces").checked = spaces;
@@ -460,15 +518,22 @@ $("spaces").onchange = () => {
 
 $("learning").checked = saved.get("learning") !== "off";
 $("learning").onchange = () => saved.set("learning", $("learning").checked ? "" : "off");
-$("forget").hidden = !saved.get("person") && !saved.get("kept");
+
+function showForget() {
+  $("forget").hidden = !forgotten && !saved.get("person") && !saved.get("kept");
+  $("forget").replaceChildren(...(forgotten ? ["Forgotten", make("b", "", "Undo")] : ["Forget my spelling"]));
+}
+showForget();
+
 $("forget").onclick = async () => {
-  saved.set("person", "");
-  saved.set("kept", "");
-  kept = new Set(ENGLISH.split(" "));
+  const back = forgotten;
+  forgotten = back ? null : { person: saved.get("person"), kept: saved.get("kept") };
+  saved.set("person", back?.person);
+  saved.set("kept", back?.kept);
+  kept = new Set((back?.kept || ENGLISH).split(" "));
   learned.clear();
-  $("forget").hidden = true;
-  $("menu").hidePopover();
-  await ask("open", { person: "" });
+  showForget();
+  await ask("open", { person: saved.get("person") });
   update();
 };
 
