@@ -74,18 +74,65 @@ const draft = store("sessionStorage");
 let ready = false;
 let before = ""; // the text the chosen words belong to
 let chosen = []; // {start, end, text, gap}: words the writer picked
-let shown = []; // {start, end, text, words, node}: the sentences on the page
+let shown = []; // {start, end, text, words, dressed, node}: the sentences on the page
 let learned = new Set();
 let kept = new Set((saved.get("kept") || ENGLISH).split(" ")); // words to leave in English
 let forgotten = null; // what Forget took away, until something new is learned
-let spaces = saved.get("spaces") !== "off"; // whether to put them between phrases
 
 const letter = (c) => /[a-z]/i.test(c ?? "");
 const shift = (words, by) => words.map((w) => ({ ...w, start: w.start + by, end: w.end + by }));
 const latin = (word) => /^[\x20-\x7e]/.test(word?.text ?? "");
+
+/** The switches in the menu, and how they are until someone changes them. */
+const SWITCHES = { spaces: true, marks: false, digits: false, learning: true };
+for (const [id, usual] of Object.entries(SWITCHES)) {
+  const other = usual ? "off" : "on";
+  $(id).checked = saved.get(id) === other ? !usual : usual;
+  $(id).onchange = () => {
+    saved.set(id, $(id).checked === usual ? "" : other);
+    drawn.clear();
+    draw();
+  };
+}
+const on = (id) => $(id).checked;
+
+// ---- What to show for the words
+
 /** Whether a space goes before word `i`. Those around Latin words were typed. */
-const spaced = (words, i) => words[i].gap && (spaces || latin(words[i]) || latin(words[i - 1]));
-const text = (words) => words.map((w, i) => (spaced(words, i) ? " " : "") + w.text).join("");
+const spaced = (words, i) => words[i].gap && (on("spaces") || latin(words[i]) || latin(words[i - 1]));
+
+/**
+ * A message with the marks and digits that are wanted in it. Each is one
+ * character, as before, so positions stay the same.
+ */
+function dress(message) {
+  let dressed = message;
+  // Not the dots of "3.5", "foo.com" and "...", nor the comma of "1,000".
+  if (on("marks")) dressed = dressed.replace(/(?<!\.)\.(?![.\w])/g, "။").replace(/,(?!\d)/g, "၊");
+  // Not the digits of "mp3" and "v2.0".
+  if (on("digits")) {
+    dressed = dressed.replace(/(?<![a-z][\d.,]*)\d/gi, (d) => String.fromCharCode(0x1040 + Number(d)));
+  }
+  return dressed;
+}
+
+/** What to show for word `i` of a sentence, or for the marks at that place. */
+function face({ text, words, dressed }, i) {
+  const { start, end, text: own } = words[i];
+  if (letter(text[start]) || own !== text.slice(start, end)) return own;
+  const next = words[i + 1];
+  const english = (w) => letter(text[w.start]) && latin(w);
+  // An English sentence keeps its own.
+  if (words.some(english) && words.every((w) => english(w) || !letter(text[w.start]))) return own;
+  // So does the 3 of "3pm".
+  const same = next && english(next) ? own.match(/\d*$/)[0].length : 0;
+  return dressed.slice(start, end - same) + text.slice(end - same, end);
+}
+
+/** Words as one text, with `say` giving that of each. */
+const join = (words, say) => words.map((_, i) => (spaced(words, i) ? " " : "") + say(i)).join("");
+
+// ---- Keeping track of the text
 
 function sentences(message) {
   const found = [];
@@ -195,20 +242,22 @@ function make(tag, className, content = "") {
   return node;
 }
 
-function drawSentence({ text: source, words }) {
+function drawSentence(sentence) {
+  const { text: source, words } = sentence;
   const node = make("span", "sentence");
   words.forEach((word, i) => {
     if (spaced(words, i)) node.append(" ");
     if (!letter(source[word.start])) {
       // A full stop stays on the line of the word before it.
-      const [mark] = word.text.match(/^\S*/);
+      const marks = face(sentence, i);
+      const [mark] = marks.match(/^\S*/);
       const last = node.lastChild;
       if (last && mark) {
         const both = make("span", "together");
         last.replaceWith(both);
         both.append(last, make("span", "", mark));
       }
-      node.append(make("span", "", last ? word.text.slice(mark.length) : word.text));
+      node.append(make("span", "", last ? marks.slice(mark.length) : marks));
       return;
     }
     const span = make("span", word.sure < UNSURE ? "word unsure" : "word", word.text);
@@ -225,8 +274,10 @@ let drawn = new Map(); // sentences already on the page, by what they say
 function draw() {
   const old = drawn;
   drawn = new Map();
+  const dressed = dress(shown.map((s) => s.text).join(""));
   for (const sentence of shown) {
-    const key = JSON.stringify([sentence.text, sentence.words]);
+    sentence.dressed = dressed.slice(sentence.start, sentence.end);
+    const key = JSON.stringify([sentence.text, sentence.words, sentence.dressed]);
     sentence.node = old.get(key)?.pop() ?? drawSentence(sentence);
     drawn.set(key, [...(drawn.get(key) ?? []), sentence.node]);
   }
@@ -293,7 +344,7 @@ async function openChoices(span) {
   choices.replaceChildren();
   const seen = new Set();
   const add = (option, latin) => {
-    const label = text(option).trim();
+    const label = join(option, (i) => option[i].text).trim();
     if (!label || seen.has(label)) return;
     seen.add(label);
     const row = make("button", latin ? "row latin" : "row", label);
@@ -370,7 +421,7 @@ function choose(sentence, words, typedAs) {
   chosen = chosen
     .filter((old) => picks.every((w) => old.end <= w.start || old.start >= w.end))
     .concat(picks.map(({ start, end, text, gap }) => ({ start, end, text, gap })));
-  if ($("learning").checked) keep(typedAs, latin(words[0]));
+  if (on("learning")) keep(typedAs, latin(words[0]));
   choices.hidePopover();
   if (!touched) typed.focus({ preventScroll: true });
   update();
@@ -529,7 +580,7 @@ window.visualViewport?.addEventListener("resize", () => {
 /** The Burmese on the page, once it is all there. */
 async function finished() {
   await reading;
-  return shown.map((s) => text(s.words)).join("");
+  return shown.map((s) => join(s.words, (i) => face(s, i))).join("");
 }
 
 let copied;
@@ -560,7 +611,7 @@ $("share").onclick = async () => {
 async function learn() {
   saved.set("welcomed", "yes");
   $("welcome").hidden = true;
-  if (!$("learning").checked) return;
+  if (!on("learning")) return;
   const key = (s) => [s.text, ...s.words.map((w) => w.text)].join("\n");
   const fresh = shown.filter((s) => !learned.has(key(s)));
   for (const s of fresh) learned.add(key(s));
@@ -571,16 +622,6 @@ async function learn() {
   showForget();
 }
 
-$("spaces").checked = spaces;
-$("spaces").onchange = () => {
-  spaces = $("spaces").checked;
-  saved.set("spaces", spaces ? "" : "off");
-  drawn.clear();
-  draw();
-};
-
-$("learning").checked = saved.get("learning") !== "off";
-$("learning").onchange = () => saved.set("learning", $("learning").checked ? "" : "off");
 
 function showForget() {
   $("forget").hidden = !forgotten && !saved.get("person") && !saved.get("kept");
