@@ -7,6 +7,10 @@ browser, so what you type stays on your device. The Burmese appears below what
 you type. Click or tap a word to change it or to keep it in English, then copy
 the result.
 
+Each word you change teaches it: the next time you type those letters after the
+same word, your choice comes first. It keeps those words on your device, and
+"Forget my spelling" in the menu removes them.
+
 Zen gives the whole page to the writing, with the Burmese beside it on wide
 screens. Turn it on with its button, and the page opens that way next time.
 

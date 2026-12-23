@@ -3,7 +3,7 @@
 //! JavaScript counts characters in UTF-16 units and Rust counts bytes. Every
 //! position that crosses over is in UTF-16 units.
 
-use neoburglish::{Engine, Habits, Model, Person, Segment, Suggestion};
+use neoburglish::{Choice, Engine, Habits, Model, Person, Segment, Suggestion};
 use std::fmt::Write;
 
 pub struct Page {
@@ -59,6 +59,13 @@ impl Page {
         out
     }
 
+    /// Changes which words the writer has chosen before, one on each line:
+    /// `<word before><tab><letters typed><tab><word>`.
+    pub fn prefer(&mut self, choices: &str) {
+        let choices: Vec<Choice> = choices.lines().filter_map(choice).collect();
+        self.engine.set_choices(&choices);
+    }
+
     /// Learns from a message and the reading its writer accepted. Returns
     /// everything learned so far, to be kept for the next visit.
     pub fn learn(&mut self, input: &str, accepted: &str) -> String {
@@ -88,6 +95,16 @@ fn words(input: &str, lines: &str) -> Vec<Segment> {
             })
         })
         .collect()
+}
+
+fn choice(line: &str) -> Option<Choice> {
+    let (before, rest) = line.split_once('\t')?;
+    let (latin, text) = rest.split_once('\t')?;
+    (!latin.is_empty() && !text.is_empty()).then(|| Choice {
+        before: before.to_owned(),
+        latin: latin.to_owned(),
+        text: text.to_owned(),
+    })
 }
 
 fn units(text: &str) -> usize {
@@ -198,6 +215,17 @@ mod exports {
     }
 
     #[unsafe(no_mangle)]
+    unsafe extern "C" fn prefer(choices: *mut u8, length: usize) -> usize {
+        let choices = unsafe { text(choices, length) };
+        PAGE.with_borrow_mut(|page| {
+            if let Some(page) = page {
+                page.prefer(&choices);
+            }
+        });
+        reply(String::new())
+    }
+
+    #[unsafe(no_mangle)]
     unsafe extern "C" fn learn(
         input: *mut u8,
         input_length: usize,
@@ -236,6 +264,21 @@ mod tests {
         let texts: Vec<_> = found.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(texts, ["နေ", "လား"]);
         assert_eq!(found[1].source, 4..7);
+    }
+
+    #[test]
+    fn choices_are_read_from_lines() {
+        let read = choice("စိန်\thtet\tထက်").unwrap();
+        assert_eq!(
+            (&*read.before, &*read.latin, &*read.text),
+            ("စိန်", "htet", "ထက်")
+        );
+        assert_eq!(choice("\ttan\tတန်").unwrap().before, "");
+        assert!(
+            ["", "htet\tထက်", "စိန်\thtet\t"]
+                .iter()
+                .all(|x| choice(x).is_none())
+        );
     }
 
     #[test]

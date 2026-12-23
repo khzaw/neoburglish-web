@@ -80,6 +80,7 @@ let chosen = []; // {start, end, text, gap}: words the writer picked
 let shown = []; // {start, end, text, words, dressed, node}: the sentences on the page
 let learned = new Set();
 let kept = new Set((saved.get("kept") || ENGLISH).split(" ")); // words to leave in English
+let picks = readPicks(); // "<word before>\t<letters>": the word chosen for them there
 let forgotten = null; // what Forget took away, until something new is learned
 
 const letter = (c) => /[a-z]/i.test(c ?? "");
@@ -185,6 +186,48 @@ function keep(word, inEnglish) {
   showForget();
 }
 
+/** Words chosen before that are kept. Older ones are dropped. */
+const PICKS = 2000;
+
+function readPicks() {
+  const lines = saved.get("picks").split("\n").filter(Boolean);
+  return new Map(lines.map((line) => {
+    const at = line.lastIndexOf("\t");
+    return [line.slice(0, at), line.slice(at + 1)];
+  }));
+}
+
+/** What choosing `words` in a sentence says about the letters typed for them. */
+function picksFrom({ start: from, text, words: old }, words) {
+  const [start, end] = [words[0].start, words.at(-1).end];
+  const now = [...old.filter((w) => w.end <= start), ...words, ...old.filter((w) => w.start >= end)];
+  const burmese = (w) => w && letter(text[w.start]) && !latin(w);
+  // A chosen word right after these has a new word before it.
+  const known = (w) => chosen.some((c) => c.start === w.start + from && c.end === w.end + from);
+  return now.flatMap((w, i) => {
+    const before = now[i - 1];
+    const counts = words.includes(w) || (words.includes(before) && known(w));
+    if (!counts || !burmese(w)) return [];
+    const letters = text.slice(w.start, w.end).toLowerCase().replace(/[^a-z]/g, "");
+    return [[`${burmese(before) ? before.text : ""}\t${letters}`, w.text]];
+  });
+}
+
+/** Remembers words chosen for some letters, or forgets those without a word. */
+function pick(changes) {
+  if (!changes.length) return;
+  for (const [key, word] of changes) {
+    picks.delete(key);
+    if (word) picks.set(key, word);
+  }
+  for (const key of [...picks.keys()].slice(0, -PICKS)) picks.delete(key);
+  saved.set("picks", [...picks].map((entry) => entry.join("\t")).join("\n"));
+  // If this fails, so does the next reading, and that starts the engine again.
+  ask("prefer", { picks: saved.get("picks") }).catch(() => {});
+  forgotten = null;
+  showForget();
+}
+
 const saveDraft = () => draft.set("draft", before && JSON.stringify({ message: before, chosen }));
 
 // ---- Reading
@@ -223,10 +266,12 @@ async function readAll() {
   }
 }
 
+const openEngine = () => ask("open", { person: saved.get("person"), picks: saved.get("picks") });
+
 let restarts = 0;
 async function restart() {
   if (++restarts > 3) return failed();
-  return ask("open", { person: saved.get("person") }).then(() => true, failed);
+  return openEngine().then(() => true, failed);
 }
 
 function failed() {
@@ -431,12 +476,14 @@ addEventListener("mousedown", (event) => {
  * around them are read again.
  */
 function choose(sentence, words, typedAs) {
-  remember(typedAs);
+  const learnt = on("learning") ? picksFrom(sentence, words) : [];
+  remember(typedAs, undefined, learnt);
   const picks = shift(words, sentence.start);
   chosen = chosen
     .filter((old) => picks.every((w) => old.end <= w.start || old.start >= w.end))
     .concat(picks.map(({ start, end, text, gap }) => ({ start, end, text, gap })));
   if (on("learning")) keep(typedAs, latin(words[0]));
+  pick(learnt);
   choices.hidePopover();
   if (!touched) typed.focus({ preventScroll: true });
   update();
@@ -481,14 +528,23 @@ let past = []; // what each step changed from
 let future = []; // what was undone
 let joins = null; // {kind, at}: the typing that more of the same is one step with
 
-const snapshot = (word, at = typed.selectionStart) =>
-  ({ message: before, chosen, at, word, inEnglish: kept.has(word) });
+const snapshot = (word, at = typed.selectionStart, changes = []) => ({
+  message: before,
+  chosen,
+  at,
+  word,
+  inEnglish: kept.has(word),
+  picks: changes.map(([key]) => [key, picks.get(key)]),
+});
 
-/** Call before a change. `word` is one that `keep` may be about to change. */
-function remember(word, at) {
+/**
+ * Call before a change. `word` is one that `keep` may be about to change, and
+ * `changes` are for `pick`.
+ */
+function remember(word, at, changes) {
   turn++;
   endDemo();
-  past = [...past.slice(-499), snapshot(word, at)];
+  past = [...past.slice(-499), snapshot(word, at, changes)];
   future = [];
   joins = null;
 }
@@ -497,9 +553,10 @@ function step(from, to) {
   const last = from.pop();
   if (!last) return;
   turn++;
-  to.push(snapshot(last.word));
+  to.push(snapshot(last.word, undefined, last.picks));
   joins = null;
   if (last.word) keep(last.word, last.inEnglish);
+  pick(last.picks);
   write(last.message, last.chosen);
   typed.setSelectionRange(last.at, last.at);
 }
@@ -773,20 +830,23 @@ async function learn() {
 
 
 function showForget() {
-  $("forget").hidden = !forgotten && !saved.get("person") && !saved.get("kept");
+  $("forget").hidden = !forgotten && !["person", "kept", "picks"].some(saved.get);
   $("forget").replaceChildren(...(forgotten ? ["Forgotten", make("b", "", "Undo")] : ["Forget my spelling"]));
 }
 showForget();
 
 $("forget").onclick = async () => {
   const back = forgotten;
-  forgotten = back ? null : { person: saved.get("person"), kept: saved.get("kept") };
+  forgotten = back ? null
+    : { person: saved.get("person"), kept: saved.get("kept"), picks: saved.get("picks") };
   saved.set("person", back?.person);
   saved.set("kept", back?.kept);
+  saved.set("picks", back?.picks);
   kept = new Set((back?.kept || ENGLISH).split(" "));
+  picks = readPicks();
   learned.clear();
   showForget();
-  await ask("open", { person: saved.get("person") });
+  await openEngine();
   update();
 };
 
@@ -804,11 +864,11 @@ else {
   if (!touched) typed.focus();
 }
 
-ask("open", { person: saved.get("person") })
+openEngine()
   .catch(() => {
     // What was saved may be damaged. Try once more without it.
     saved.set("person", "");
-    return ask("open", { person: "" });
+    return openEngine();
   })
   .then(() => {
     ready = true;

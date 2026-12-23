@@ -26,7 +26,7 @@ async function get(url, heard) {
   return new Response(plain).arrayBuffer();
 }
 
-async function open(person) {
+async function open(person, picks) {
   // The model is by far the larger, so it stands for both.
   files ??= Promise.all([
     get("engine.wasm").then((x) => WebAssembly.compile(x)),
@@ -37,6 +37,7 @@ async function open(person) {
   known = new Map();
   const problem = call("open", new Uint8Array(model), person);
   if (problem) throw new Error(problem);
+  call("prefer", picks);
 }
 
 // Hands texts over to the engine and reads its answer.
@@ -110,7 +111,7 @@ function best({ text, fixed }, until = Infinity) {
 }
 
 const jobs = {
-  open: ({ person }) => open(person),
+  open: ({ person, picks }) => open(person, picks),
   best({ parts }) {
     const until = performance.now() + PATIENCE;
     return parts.map((part) => best(part, until));
@@ -118,6 +119,11 @@ const jobs = {
   choices: ({ text, fixed, limit }) => read(text, fixed, limit).readings,
   // What is on the page stays as it was read. Learning shows in new messages.
   learn: ({ text, words }) => call("learn", text, lines(words)),
+  // A word that was put right is right in the rest of the text too.
+  prefer({ picks }) {
+    call("prefer", picks);
+    known.clear();
+  },
   startAfresh: () => known.clear(),
 };
 
