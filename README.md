@@ -31,13 +31,13 @@ install it as an app.
 
 ## Build
 
-Needs Rust 1.85 or newer, `curl` and `sha256sum`.
+Needs [Bun](https://bun.com), Rust 1.85 or newer, `curl` and `sha256sum`.
 
 ```sh
 git clone --recurse-submodules https://github.com/khzaw/neoburglish-web
 cd neoburglish-web
 rustup target add wasm32-unknown-unknown
-./build.sh
+bun run build
 python3 -m http.server --directory dist
 ```
 
@@ -51,7 +51,7 @@ fetches what changed and the second one shows it.
 port 8080. Every push to `master` publishes one as `ghcr.io/khzaw/neoburglish`.
 
 Chat apps show a picture with a link to the page if they know its full address.
-Give it to the build as `SITE=https://example.com ./build.sh`. For the published
+Give it to the build as `SITE=https://example.com bun run build`. For the published
 container, set it as a variable named `SITE` in the repository's Actions settings.
 
 ## Files
@@ -63,6 +63,7 @@ container, set it as a variable named `SITE` in the repository's Actions setting
 | `page/worker.js` | Runs the engine without holding up typing |
 | `page/sw.js` | Keeps the files for use offline |
 | `src/lib.rs` | Lets JavaScript call the engine |
+| `build.js` | Builds the page into `dist` |
 | `engine` | The engine, as a submodule at a fixed version |
 | `Dockerfile`, `sws.toml` | The container and its web server settings |
 
@@ -70,7 +71,7 @@ To move to the latest engine:
 
 ```sh
 git submodule update --remote engine
-./build.sh
+bun run build
 ```
 
 ## Licence

@@ -1,6 +1,6 @@
 // Keeps the page's files on the device, so that it opens without a connection.
 //
-// build.sh puts `FILES` above this: the name of each file, and a hash of what
+// build.js puts `FILES` above this: the name of each file, and a hash of what
 // is in it. A new version fetches only the files that changed.
 
 const HOME = new URL("./", location).pathname;

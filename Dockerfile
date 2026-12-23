@@ -1,12 +1,13 @@
 FROM rust:1-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends brotli curl ca-certificates
 RUN rustup target add wasm32-unknown-unknown
+COPY --from=oven/bun:1-slim /usr/local/bin/bun /usr/local/bin/
 WORKDIR /app
 COPY engine/data/fetch.sh engine/data/
 RUN engine/data/fetch.sh
 COPY . .
 ARG SITE
-RUN SITE="$SITE" ./build.sh
+RUN SITE="$SITE" bun run build
 # Compressed once here, so the server has nothing to compress for each visitor.
 RUN cd dist && for f in *.html *.js *.css *.svg *.txt *.wasm; do \
       brotli --keep --best "$f" && gzip --keep --best "$f" || exit 1; \

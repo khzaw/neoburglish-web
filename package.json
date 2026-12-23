@@ -1,0 +1,7 @@
+{
+  "name": "neoburglish-web",
+  "private": true,
+  "scripts": {
+    "build": "bun build.js"
+  }
+}
