@@ -23,6 +23,9 @@ gzip -9 --no-name --stdout engine/data/model.bin > dist/model.bin.gz
   cat LICENSE
   printf '\n\nWord counts from myWord, https://github.com/ye-kyaw-thu/myWord\n\n'
   sed 's/^Copyright .*/Copyright (c) 2021 Ye Kyaw Thu/' LICENSE
+  printf '\n\nSpacing learned from Voice of America articles in Multilingual Open Text,\n'
+  printf 'https://github.com/bltlab/mot, by Chester Palen-Michel, June Kim and\n'
+  printf 'Constantine Lignos, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/\n'
   printf '\n\nNoto Sans Myanmar font\n\n'
   cat page/NotoSansMyanmar-OFL.txt
 } > dist/licences.txt

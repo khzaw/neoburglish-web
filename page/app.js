@@ -51,11 +51,15 @@ let before = ""; // the text the chosen words belong to
 let chosen = []; // {start, end, text, gap}: words the writer picked
 let shown = []; // {start, end, text, words, node}: the sentences on the page
 let learned = new Set();
+let spaces = saved.get("spaces") !== "off"; // whether to put them between phrases
 let cleared = null; // what Clear took away
 
 const letter = (c) => /[a-z]/i.test(c ?? "");
 const shift = (words, by) => words.map((w) => ({ ...w, start: w.start + by, end: w.end + by }));
-const text = (words) => words.map((w) => (w.gap ? " " : "") + w.text).join("");
+const latin = (word) => /^[\x20-\x7e]/.test(word?.text ?? "");
+/** Whether a space goes before word `i`. Those around Latin words were typed. */
+const spaced = (words, i) => words[i].gap && (spaces || latin(words[i]) || latin(words[i - 1]));
+const text = (words) => words.map((w, i) => (spaced(words, i) ? " " : "") + w.text).join("");
 
 function sentences(message) {
   const found = [];
@@ -145,7 +149,7 @@ function make(tag, className, content = "") {
 function drawSentence({ text: source, words }) {
   const node = make("span", "sentence");
   words.forEach((word, i) => {
-    if (word.gap) node.append(" ");
+    if (spaced(words, i)) node.append(" ");
     if (!letter(source[word.start])) {
       // A full stop stays on the line of the word before it.
       const [mark] = word.text.match(/^\S*/);
@@ -408,7 +412,7 @@ $("copy").onclick = async () => {
 };
 
 async function learn() {
-  const key = (s) => `${s.text}\n${text(s.words)}`;
+  const key = (s) => [s.text, ...s.words.map((w) => w.text)].join("\n");
   const fresh = shown.filter((s) => !learned.has(key(s)));
   for (const s of fresh) learned.add(key(s));
   const words = fresh.flatMap((s) => shift(s.words.filter((w) => letter(s.text[w.start])), s.start));
@@ -416,6 +420,14 @@ async function learn() {
   saved.set("person", await ask("learn", { text: typed.value, words }));
   $("forget").hidden = false;
 }
+
+$("spaces").checked = spaces;
+$("spaces").onchange = () => {
+  spaces = $("spaces").checked;
+  saved.set("spaces", spaces ? "" : "off");
+  drawn.clear();
+  draw();
+};
 
 $("learning").checked = saved.get("learning") !== "off";
 $("learning").onchange = () => saved.set("learning", $("learning").checked ? "" : "off");

@@ -163,7 +163,7 @@ p.row { color: var(--quiet); font-size: .8125rem; cursor: default; }
   transform: rotate(45deg);
 }
 
-#learning {
+[role=switch] {
   appearance: none;
   width: 2.25rem;
   height: 1.3125rem;
@@ -172,8 +172,8 @@ p.row { color: var(--quiet); font-size: .8125rem; cursor: default; }
   background: var(--ghost);
   cursor: pointer;
 }
-#learning::before { content: ""; display: block; width: .9375rem; height: .9375rem; border-radius: 50%; background: var(--text); }
-#learning:checked { background: var(--text); }
-#learning:checked::before { background: var(--ground); transform: translateX(.9375rem); }
+[role=switch]::before { content: ""; display: block; width: .9375rem; height: .9375rem; border-radius: 50%; background: var(--text); }
+[role=switch]:checked { background: var(--text); }
+[role=switch]:checked::before { background: var(--ground); transform: translateX(.9375rem); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
