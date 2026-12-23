@@ -11,6 +11,7 @@
   --lit: #1f1f1f;
   --line: #242424;
   --ghost: #3a3a3a;
+  --faint: #767676;
   --quiet: #8c8c8c;
   --text: #fff;
   --edge: clamp(1.125rem, 4vw, 2rem);
@@ -64,6 +65,11 @@ svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 42fr) 1px minmax(0, 58fr); }
 hr { --along: to right; border: 0; background: var(--line); }
 .loading hr { background: linear-gradient(var(--along), var(--text) var(--loaded, 0%), var(--line) 0); }
+#welcome { max-width: 30rem; margin-block: .5rem 1rem; color: var(--quiet); }
+#welcome p { margin-bottom: .75rem; }
+body:not(.empty) #welcome { display: none; }
+.try { min-height: 2.5rem; margin: 0 .25rem .375rem 0; padding: 0 .9375rem; border: 1px solid var(--ghost); border-radius: 1.25rem; color: var(--text); }
+.try:hover { background: var(--lit); }
 #loading { display: flex; gap: .375rem; color: var(--quiet); }
 body:not(.loading) #percent { display: none; }
 #percent { font-variant-numeric: tabular-nums; }
@@ -107,11 +113,11 @@ main > hr { grid-row: 2; grid-column: 1; }
   overflow-wrap: break-word;
 }
 #typed { overflow: hidden; border: 0; outline: 0; resize: none; background: none; color: inherit; }
-#typed::placeholder { color: var(--ghost); opacity: 1; }
+#typed::placeholder { color: var(--faint); opacity: 1; }
 
 [lang="my"] { font-family: "Noto Sans Myanmar", system-ui, "Helvetica Neue", Arial, sans-serif; }
 #result { font-size: var(--read); line-height: 1.9; white-space: pre-wrap; overflow-wrap: break-word; }
-.empty #result::before { content: "မင်္ဂလာပါ"; color: var(--ghost); }
+.empty #result::before { content: "မင်္ဂလာပါ"; color: var(--faint); }
 /* While writing, the sentence being typed stands out. */
 .follow span { color: var(--quiet); transition: color .15s; }
 .follow .here span { color: var(--text); }

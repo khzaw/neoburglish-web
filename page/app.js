@@ -251,7 +251,7 @@ function follow() {
   if (typed.selectionStart === resting) return;
   resting = null;
   if (typed.selectionStart === typed.value.length) {
-    for (const pane of [$("writing"), written]) pane.scrollTop = pane.scrollHeight;
+    for (const pane of [$("writing"), written]) pane.scrollTop = before ? pane.scrollHeight : 0;
   } else {
     here?.scrollIntoView({ block: "nearest" });
   }
@@ -507,6 +507,16 @@ $("clear").onclick = () => {
 };
 $("writing").onclick = ({ target }) => target !== typed && typed.focus();
 
+// The way in, until something has been copied or shared.
+$("welcome").hidden = Boolean(saved.get("welcomed"));
+for (const example of document.querySelectorAll(".try")) {
+  example.onclick = () => {
+    remember();
+    write(example.textContent);
+    if (!touched) typed.focus();
+  };
+}
+
 // The keyboard of a phone covers the page, so the page ends where it starts.
 window.visualViewport?.addEventListener("resize", () => {
   if (visualViewport.scale === 1) document.body.style.height = `${visualViewport.height}px`;
@@ -548,6 +558,8 @@ $("share").onclick = async () => {
 };
 
 async function learn() {
+  saved.set("welcomed", "yes");
+  $("welcome").hidden = true;
   if (!$("learning").checked) return;
   const key = (s) => [s.text, ...s.words.map((w) => w.text)].join("\n");
   const fresh = shown.filter((s) => !learned.has(key(s)));
