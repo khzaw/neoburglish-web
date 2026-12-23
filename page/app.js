@@ -181,7 +181,7 @@ async function restart() {
 
 function failed() {
   ready = false;
-  $("copy").disabled = true;
+  $("copy").disabled = $("share").disabled = true;
   loaded("Couldn’t load.");
   return false;
 }
@@ -231,7 +231,7 @@ function draw() {
     drawn.set(key, [...(drawn.get(key) ?? []), sentence.node]);
   }
   result.replaceChildren(...shown.map((s) => s.node));
-  $("copy").disabled = !shown.length;
+  $("copy").disabled = $("share").disabled = !shown.length;
   saveDraft();
   $("hint").hidden = Boolean(saved.get("tapped")) || !result.querySelector(".unsure");
   follow();
@@ -514,12 +514,17 @@ window.visualViewport?.addEventListener("resize", () => {
   place();
 });
 
-// ---- Copying, and learning from what was copied
+// ---- Copying and sharing, and learning from what was taken
+
+/** The Burmese on the page, once it is all there. */
+async function finished() {
+  await reading;
+  return shown.map((s) => text(s.words)).join("");
+}
 
 let copied;
 $("copy").onclick = async () => {
-  await reading;
-  const message = shown.map((s) => text(s.words)).join("");
+  const message = await finished();
   try {
     await navigator.clipboard.writeText(message);
   } catch {
@@ -530,10 +535,20 @@ $("copy").onclick = async () => {
   $("copy").textContent = "Copied";
   clearTimeout(copied);
   copied = setTimeout(() => ($("copy").textContent = "Copy"), 1500);
-  if ($("learning").checked) learn();
+  learn();
+};
+
+// On a phone, straight to the app it's meant for.
+$("share").hidden = !navigator.share || !matchMedia("(pointer: coarse)").matches;
+$("share").onclick = async () => {
+  try {
+    await navigator.share({ text: await finished() });
+  } catch { return; /* Closed without sharing. */ }
+  learn();
 };
 
 async function learn() {
+  if (!$("learning").checked) return;
   const key = (s) => [s.text, ...s.words.map((w) => w.text)].join("\n");
   const fresh = shown.filter((s) => !learned.has(key(s)));
   for (const s of fresh) learned.add(key(s));
