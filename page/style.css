@@ -3,9 +3,16 @@
   src: url(NotoSansMyanmar-Regular.woff2) format("woff2");
   font-display: swap;
 }
+@font-face {
+  font-family: Sen;
+  src: url(Sen-Latin.woff2) format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
 
 :root {
   color-scheme: dark light;
+  --around: #1b1b1b;
   --ground: #000;
   --raised: #111;
   --lit: #1f1f1f;
@@ -14,13 +21,25 @@
   --faint: #767676;
   --quiet: #8c8c8c;
   --text: #fff;
-  --edge: clamp(1.125rem, 4vw, 2rem);
-  --typed: 400 clamp(1.5rem, 4.4vw, 3.125rem)/1.35;
-  --read: clamp(1.6875rem, 5vw, 3.625rem);
+  --fade: linear-gradient(transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+  --latin: Sen, system-ui, "Helvetica Neue", Arial, sans-serif;
+  --edge: max(clamp(1.25rem, 5.2vw, 4.5rem), 50vw - 42rem);
+  --typed: clamp(1.125rem, 5.2vw, 1.5rem);
+  --read: clamp(1.625rem, 7.8vw, 2.5rem);
+  --zen: 2.5rem;
+}
+
+@media (min-width: 37.5rem) {
+  :root {
+    --typed: clamp(1.3125rem, 3.5vw, 2.5rem);
+    --read: clamp(1.9375rem, min(7vw, 9vh), 4.75rem);
+    --zen: 5.25rem;
+  }
 }
 
 @media (prefers-color-scheme: light) {
   :root {
+    --around: #ebebeb;
     --ground: #fff;
     --raised: #fafafa;
     --lit: #ececec;
@@ -34,32 +53,38 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 
-html { background: var(--ground); scrollbar-color: var(--ghost) transparent; }
+html { scrollbar-color: var(--ghost) transparent; }
 body {
+  position: relative;
   height: 100dvh;
-  overflow: hidden;
+  overflow: hidden auto;
   display: flex;
   flex-direction: column;
-  background: var(--ground);
+  background: var(--around);
   color: var(--text);
-  font: .9375rem/1.4 system-ui, "Helvetica Neue", Arial, sans-serif;
+  font: .9375rem/1.4 var(--latin);
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
 }
 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.column { width: 100%; max-width: calc(60rem + 2 * var(--edge)); margin-inline: auto; padding-inline: var(--edge); }
 
-/* Bar */
+/* Bar. In Zen some of what is on the sheet comes up beside it, so only its buttons take clicks. */
 header {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: .375rem;
   padding: .75rem max(var(--edge), env(safe-area-inset-right)) .75rem max(var(--edge), env(safe-area-inset-left));
+  pointer-events: none;
 }
-h1 { margin-inline-end: auto; color: var(--quiet); font-size: inherit; font-weight: 500; }
+header button { pointer-events: auto; }
+h1 { margin-inline-end: auto; font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
+h1, .round { transition: color .3s; }
 .round { display: grid; place-content: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--quiet); }
-.round:hover { background: var(--lit); color: var(--text); }
+.round:hover { background: rgb(128 128 128 / .2); color: var(--text); }
+#more { margin-inline-end: -.625rem; color: inherit; }
 svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 .line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pill {
@@ -73,63 +98,127 @@ svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 #share { background: var(--lit); color: var(--text); }
 .empty #clear { display: none; }
 
-/* When stacked, the taller Burmese lines get more of the page. */
-main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 42fr) 1px minmax(0, 58fr); }
-hr { --along: to right; border: 0; background: var(--line); }
-.loading hr { background: linear-gradient(var(--along), var(--text) var(--loaded, 0%), var(--line) 0); }
-#welcome { max-width: 30rem; margin-block: .5rem 1rem; color: var(--quiet); }
-#welcome p { margin-bottom: .75rem; }
-body:not(.empty) #welcome { display: none; }
-.try { min-height: 2.5rem; margin: 0 .25rem .375rem 0; padding: 0 .9375rem; border: 1px solid var(--ghost); border-radius: 1.25rem; color: var(--text); }
-.try:hover { background: var(--lit); }
-#loading { display: flex; gap: .375rem; color: var(--quiet); }
-body:not(.loading) #percent { display: none; }
-#percent { font-variant-numeric: tabular-nums; }
-#retry { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
-/* Copy sits on the line, next to the Burmese and within reach of a thumb. */
-#take {
-  grid-row: 2;
-  grid-column: 1;
-  place-self: center end;
-  z-index: 1;
-  display: flex;
-  gap: .375rem;
-  margin-inline-end: max(var(--edge), env(safe-area-inset-right));
-  border-radius: 1.25rem;
-  box-shadow: 0 0 0 .375rem var(--ground);
-  background: var(--ground);
+/* What the page does */
+#intro { display: grid; gap: .875rem 1.5rem; padding: .625rem var(--edge) 1.875rem; }
+h2 { font-size: min(10.4vw, 2.625rem); font-weight: 500; line-height: 1.02; letter-spacing: -.028em; margin-inline-start: -.03em; }
+#intro p { max-width: 21em; color: color-mix(in srgb, var(--text) 62%, var(--around)); font-size: 1rem; line-height: 1.5; }
+.try {
+  position: relative;
+  color: var(--text);
+  text-decoration: underline 1px color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: .26em;
 }
-.empty #take { display: none; }
-main > hr { grid-row: 2; grid-column: 1; }
+.try:hover { text-decoration: underline 2px; }
+/* Room for a thumb. */
+.try::after { content: ""; position: absolute; inset: -.375rem 0; }
+
+@media (min-width: 37.5rem) {
+  #intro { grid-template-columns: auto minmax(0, auto); align-items: last baseline; justify-content: space-between; padding-bottom: 2.375rem; }
+  #intro p { max-width: 14em; font-size: clamp(1rem, .75rem + .6vw, 1.3125rem); }
+  h2 { font-size: clamp(2.4375rem, min(6.4vw, 11vh), 5.5rem); }
+}
+
+/* The sheet, with what is typed and the Burmese under it */
+main {
+  position: relative;
+  flex: 1 0 20rem;
+  min-height: 0;
+  display: grid;
+  grid-template: fit-content(max(34%, 6.5rem)) 1px minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  column-gap: 1rem;
+  padding: .5rem var(--edge) 1.25rem;
+  isolation: isolate;
+  cursor: text;
+}
+main::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 1.75rem 1.75rem 0 0; background: var(--ground); }
+main > * { grid-column: 1 / -1; }
 .pane {
-  --fade: 1rem;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scroll-padding-block: 1.5rem;
-  mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+  mask-image: var(--fade);
 }
-.pane .column { min-height: 100%; padding-block: clamp(1rem, 4vh, 2.5rem); }
+.column { width: 100%; padding-block: 1rem; }
+/* On the smallest phones there is just enough room for the sample. */
+#writing { margin-inline-end: calc(var(--zen) + clamp(.3rem, 10vw - 1.75rem, 1.25rem)); }
+/* Burmese has room above its letters, so it can start higher. What scrolls away does so under the line. */
+#written {
+  grid-row: 3;
+  margin-top: -1.25rem;
+  mask-image: linear-gradient(transparent .875rem, #000 calc(1rem + .16 * var(--read)), #000 calc(100% - 1rem), transparent);
+}
+hr { --along: to right; grid-row: 2; margin-block: -.375rem .375rem; border: 0; transition: background-color .2s; }
+:is(.zen, .scrolled) hr { background-color: var(--line); }
+.loading hr { background: linear-gradient(var(--along), var(--text) var(--loaded, 0%), var(--line) 0); }
+#loading { display: flex; gap: .375rem; color: var(--quiet); }
+body:not(.loading) #percent { display: none; }
+#percent { font-variant-numeric: tabular-nums; }
+#retry { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
+#take { grid-area: 4 / 2; display: flex; gap: .375rem; }
+.empty #share { display: none; }
+#hint, #promise { grid-area: 4 / 1; align-self: center; color: var(--quiet); font-size: .875rem; }
+#hint:not([hidden]) + #promise { display: none; }
+#zen {
+  grid-area: auto;
+  position: absolute;
+  z-index: 1;
+  /* Level with the first line. */
+  top: calc(.25rem + .675 * var(--typed));
+  right: var(--edge);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4375rem;
+  width: var(--zen);
+  height: 2.5rem;
+  border-radius: 1.25rem;
+  background: var(--lit);
+  font-weight: 600;
+}
+#zen:hover { background: color-mix(in srgb, var(--lit), var(--text) 12%); }
+#zen svg { width: 1.0625rem; height: 1.0625rem; }
+#zen[aria-label="Zen"] .back, #zen:not([aria-label="Zen"]) .out { display: none; }
 
-/* A hidden copy of the text makes the box as tall as what is in it. */
+@media (max-width: 37.4375rem) { #zen span { display: none; } }
+/* A tap anywhere on the sheet opens Zen. In the field itself it would open the keyboard first. */
+@media (pointer: coarse) { body:not(.zen) #typed { pointer-events: none; } }
+
+/* Once there is text, the sample is a hidden copy of it. That makes the box as tall as what is in it. */
 .grow { display: grid; }
-.grow::after { content: attr(data-text) " "; visibility: hidden; }
-.grow::after, #typed {
+#typed, #sample {
   grid-area: 1 / 1;
   width: 100%;
   min-width: 0;
   padding: 0;
-  font: var(--typed) system-ui, "Helvetica Neue", Arial, sans-serif;
+  font: 400 var(--typed)/1.35 var(--latin);
   letter-spacing: -.01em;
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
 #typed { overflow: hidden; border: 0; outline: 0; resize: none; background: none; color: inherit; }
-#typed::placeholder { color: var(--faint); opacity: 1; }
 
-[lang="my"] { font-family: "Noto Sans Myanmar", system-ui, "Helvetica Neue", Arial, sans-serif; }
-#result { font-size: var(--read); line-height: 1.9; white-space: pre-wrap; overflow-wrap: break-word; }
-.empty #result::before { content: "မင်္ဂလာပါ"; color: var(--faint); }
+[lang="my"] { font-family: "Noto Sans Myanmar", var(--latin); }
+#result { min-height: 1.9em; font-size: var(--read); line-height: 1.9; white-space: pre-wrap; overflow-wrap: break-word; }
+
+/* What the empty field shows. For a newcomer it looks like someone typing. */
+#sample { align-self: start; }
+#sample, .empty #result::before { color: var(--faint); }
+.empty #result::before { content: attr(data-sample); }
+.demo #sample, .demo #result::before { color: inherit; }
+.demo #typed { caret-color: transparent; }
+.demo #sample::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.12em;
+  margin: 0 -3px 0 1px;
+  background: currentColor;
+  vertical-align: -.2em;
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
 /* While writing, the sentence being typed stands out. */
 .follow span { color: var(--quiet); transition: color .15s; }
 .follow .here span { color: var(--text); }
@@ -142,33 +231,74 @@ main > hr { grid-row: 2; grid-column: 1; }
 .word.unsure { box-shadow: inset 0 -1px var(--quiet); }
 .follow .word.picked, .word.picked { border-radius: .15em; background: var(--text); color: var(--ground); box-shadow: none; }
 
-#hint {
-  position: fixed;
+/* Zen: only the writing, over the whole page. When stacked, the taller Burmese lines get more of it. */
+.zen > :not(#intro) {
+  --edge: clamp(1.25rem, 5.2vw, 4.5rem);
+  --typed: clamp(1.5rem, 4.4vw, 3.125rem);
+  --read: clamp(1.6875rem, 5vw, 3.625rem);
+}
+.zen, .moving { overflow: hidden; }
+.zen:not(.moving) { background: var(--ground); }
+.zen h1, .zen #more:not(:hover) { color: var(--quiet); }
+.zen #more { margin-inline-start: calc(var(--zen) + .375rem); }
+.zen main {
+  position: absolute;
+  inset: 0;
+  grid-template: minmax(0, 42fr) 1px minmax(0, 58fr) / minmax(0, 1fr);
+  padding: 4rem 0 0;
+  cursor: auto;
+}
+.zen main::before { top: -1.75rem; }
+.moving main::before { bottom: -100vh; }
+.zen :is(#writing, #written, hr) { margin: 0; }
+.zen #written { mask-image: var(--fade); }
+.zen .column {
+  min-height: 100%;
+  max-width: calc(60rem + 2 * var(--edge));
+  margin-inline: auto;
+  padding: clamp(1rem, 4vh, 2.5rem) var(--edge);
+}
+/* Copy sits on the line, next to the Burmese and within reach of a thumb. */
+.zen #take {
+  grid-area: 2 / 1;
+  place-self: center end;
+  z-index: 1;
+  margin-inline-end: max(var(--edge), env(safe-area-inset-right));
+  border-radius: 1.25rem;
+  box-shadow: 0 0 0 .375rem var(--ground);
+  background: var(--ground);
+}
+.zen.empty #take, .zen #promise { display: none; }
+.zen #zen { top: .75rem; right: calc(max(var(--edge), env(safe-area-inset-right)) + 2.25rem); }
+.zen #hint {
+  grid-area: auto;
+  position: absolute;
   bottom: max(1rem, env(safe-area-inset-bottom));
   left: 50%;
   padding: .375rem .875rem;
   border-radius: 1rem;
   background: var(--raised);
-  color: var(--quiet);
   white-space: nowrap;
-  transform: translateX(-50%);
+  translate: -50%;
   pointer-events: none;
 }
-body:has(#hint:not([hidden])) #result { padding-bottom: 4.5rem; }
+.zen:not(:has(.unsure)) #hint { display: none; }
+.zen:has(#hint:not([hidden])):has(.unsure) #written .column { padding-bottom: 5.5rem; }
 
 @media (min-width: 75rem) {
-  :root {
-    --typed: 400 min(2.75vw, 2.625rem)/1.35;
+  .zen > :not(#intro) {
+    --typed: min(2.75vw, 2.625rem);
     --read: min(3.125vw, 3rem);
   }
-  main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 1px minmax(0, 1fr); }
-  main > hr { grid-area: 1 / 2; }
+  .zen main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 1px minmax(0, 1fr); column-gap: 0; }
+  .zen #writing { grid-area: 1 / 1; }
+  .zen hr { --along: to bottom; grid-area: 1 / 2; }
+  .zen #written { grid-area: 1 / 3; }
   /* The bar is right above the Burmese here, and has room before the last button. */
-  #take { position: fixed; top: .75rem; right: calc(max(var(--edge), env(safe-area-inset-right)) + 2.875rem); margin: 0; }
-  body:not(.empty) #more { margin-inline-start: 6.125rem; }
-  body:not(.empty):has(#share:not([hidden])) #more { margin-inline-start: 12.25rem; }
-  hr { --along: to bottom; }
-  #hint { left: 75%; }
+  .zen #take { grid-area: auto; position: absolute; top: .75rem; right: calc(max(var(--edge), env(safe-area-inset-right)) + 2.625rem + var(--zen)); margin: 0; }
+  .zen:not(.empty) #more { margin-inline-start: calc(var(--zen) + 6.5rem); }
+  .zen:not(.empty):has(#share:not([hidden])) #more { margin-inline-start: calc(var(--zen) + 12.625rem); }
+  .zen #hint { left: 75%; }
 }
 
 /* Dropdowns */
@@ -228,4 +358,4 @@ p.row { color: var(--quiet); font-size: .8125rem; cursor: default; }
 [role=switch]:checked { background: var(--text); }
 [role=switch]:checked::before { background: var(--ground); transform: translateX(.9375rem); }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::after { transition: none !important; animation: none !important; } }

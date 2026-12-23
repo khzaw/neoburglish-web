@@ -3,9 +3,12 @@
 A web page for typing Burmese in Latin letters.
 
 It runs the [neoburglish](https://github.com/khzaw/neoburglish) engine in the
-browser, so what you type stays on your device. The Burmese appears beside
-what you type on wide screens and below it on smaller screens. Click or tap
-a word to change it or to keep it in English, then copy the result.
+browser, so what you type stays on your device. The Burmese appears below what
+you type. Click or tap a word to change it or to keep it in English, then copy
+the result.
+
+Zen gives the whole page to the writing, with the Burmese beside it on wide
+screens. Turn it on with its button, and the page opens that way next time.
 
 After the first visit it opens without a connection, and phones and computers can
 install it as an app.
@@ -40,7 +43,7 @@ container, set it as a variable named `SITE` in the repository's Actions setting
 | File | Job |
 |---|---|
 | `page/index.html`, `page/style.css` | The page |
-| `page/app.js` | Typing, choosing words and copying |
+| `page/app.js` | Typing, choosing words, Zen and copying |
 | `page/worker.js` | Runs the engine without holding up typing |
 | `page/sw.js` | Keeps the files for use offline |
 | `src/lib.rs` | Lets JavaScript call the engine |
@@ -56,5 +59,6 @@ git submodule update --remote engine
 
 ## Licence
 
-The code is under the [MIT License](LICENSE). The Noto Sans Myanmar font is under
-the [SIL Open Font License](page/NotoSansMyanmar-OFL.txt).
+The code is under the [MIT License](LICENSE). The fonts are under the SIL Open
+Font License: [Noto Sans Myanmar](page/NotoSansMyanmar-OFL.txt) and
+[Sen](page/Sen-OFL.txt).

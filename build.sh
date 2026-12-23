@@ -29,9 +29,11 @@ gzip -9 --no-name --stdout engine/data/model.bin > dist/model.bin.gz
   printf 'Constantine Lignos, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/\n'
   printf '\n\nNoto Sans Myanmar font\n\n'
   cat page/NotoSansMyanmar-OFL.txt
+  printf '\n\nSen font\n\n'
+  cat page/Sen-OFL.txt
 } > dist/licences.txt
 sed "s|content=\"preview.png\"|content=\"${SITE:+${SITE%/}/}preview.png\"|" page/index.html > dist/index.html
-rm dist/NotoSansMyanmar-OFL.txt dist/sw.js
+rm dist/*-OFL.txt dist/sw.js
 files=$(cd dist && sha256sum -- * | awk '$2 != "preview.png" { printf "  \"%s\": \"%.16s\",\n", $2, $1 }')
 {
   printf 'const FILES = {\n%s\n};\n\n' "$files"

@@ -1,5 +1,8 @@
 const $ = (id) => document.getElementById(id);
-const [typed, result, written, choices] = ["typed", "result", "written", "choices"].map($);
+const [typed, result, written, choices, sample] = ["typed", "result", "written", "choices", "sample"].map($);
+const main = document.querySelector("main");
+
+const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Words less likely than this to be right are underlined. */
 const UNSURE = 0.6;
@@ -284,11 +287,15 @@ function draw() {
   result.replaceChildren(...shown.map((s) => s.node));
   $("copy").disabled = $("share").disabled = !shown.length;
   saveDraft();
-  $("hint").hidden = Boolean(saved.get("tapped")) || !result.querySelector(".unsure");
+  $("hint").hidden = Boolean(saved.get("tapped")) || !result.querySelector(".word");
   follow();
 }
 
 const sentenceAt = (at) => shown.find((s) => at <= s.end) ?? shown.at(-1);
+
+function toEnd() {
+  for (const pane of [$("writing"), written]) pane.scrollTop = before ? pane.scrollHeight : 0;
+}
 
 let resting = null; // where the caret was when a word was tapped
 
@@ -302,7 +309,7 @@ function follow() {
   if (typed.selectionStart === resting) return;
   resting = null;
   if (typed.selectionStart === typed.value.length) {
-    for (const pane of [$("writing"), written]) pane.scrollTop = before ? pane.scrollHeight : 0;
+    toEnd();
   } else {
     here?.scrollIntoView({ block: "nearest" });
   }
@@ -401,12 +408,20 @@ result.addEventListener("click", ({ target }) => {
   if (span === closed.span && performance.now() - closed.at < 400) return;
   openChoices(span);
 });
-written.addEventListener("scroll", place);
+written.addEventListener("scroll", () => {
+  place();
+  // On the sheet, a line shows that there is more above.
+  document.body.classList.toggle("scrolled", written.scrollTop > 4);
+});
 
 // On a phone, moving the focus would open or close the keyboard. So a tap on a
 // word, a choice or a button leaves the focus where it is.
-let touched = false;
-addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch"), true);
+let touched = matchMedia("(pointer: coarse)").matches;
+let closing = false; // whether this tap is only to close a dropdown
+addEventListener("pointerdown", ({ pointerType }) => {
+  touched = pointerType === "touch";
+  closing = touched && Boolean(document.querySelector(":popover-open"));
+}, true);
 addEventListener("mousedown", (event) => {
   if (touched && event.target.closest(".word, button")) event.preventDefault();
 });
@@ -471,6 +486,8 @@ const snapshot = (word, at = typed.selectionStart) =>
 
 /** Call before a change. `word` is one that `keep` may be about to change. */
 function remember(word, at) {
+  turn++;
+  endDemo();
   past = [...past.slice(-499), snapshot(word, at)];
   future = [];
   joins = null;
@@ -479,6 +496,7 @@ function remember(word, at) {
 function step(from, to) {
   const last = from.pop();
   if (!last) return;
+  turn++;
   to.push(snapshot(last.word));
   joins = null;
   if (last.word) keep(last.word, last.inEnglish);
@@ -531,9 +549,10 @@ function changed() {
   saveDraft();
   const empty = !message.trim();
   document.body.classList.toggle("empty", empty);
+  sample.textContent = message ? `${message} ` : SAMPLE[0];
+  sample.style.visibility = message ? "hidden" : "";
   $("undo").hidden = !past.length;
   if (choices.matches(":popover-open")) choices.hidePopover();
-  typed.parentNode.dataset.text = message;
   follow();
   if (empty) {
     shown = [];
@@ -554,19 +573,150 @@ function write(message, words = []) {
 $("clear").onclick = () => {
   remember();
   write("");
-  typed.focus();
+  if (zen || !touched) typed.focus();
 };
-$("writing").onclick = ({ target }) => target !== typed && typed.focus();
 
-// The way in, until something has been copied or shared.
-$("welcome").hidden = Boolean(saved.get("welcomed"));
+// ---- What types itself: the examples, and for a newcomer a sample in the empty field
+
+const SAMPLE = [sample.textContent, result.dataset.sample];
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const isDemo = () => document.body.classList.contains("demo");
+let turn = 0; // goes up when what is typing itself has to stop
+
+/** Types a text letter by letter with `show`. Resolves to whether it got to the end. */
+async function typeOut(text, pace, show) {
+  const mine = ++turn;
+  for (let i = STILL ? text.length : 1; i <= text.length; i++) {
+    await show(text.slice(0, i));
+    await wait(pace * (text[i - 1] === " " ? 2 : 0.75 + Math.random() / 2));
+    if (mine !== turn) return false;
+  }
+  return true;
+}
+
+function endDemo() {
+  if (!isDemo()) return;
+  turn++;
+  document.body.classList.remove("demo");
+  [sample.textContent, result.dataset.sample] = SAMPLE;
+}
+main.addEventListener("pointerdown", endDemo);
+
+async function showSample(text) {
+  const [{ words }] = await ask("best", { parts: [{ text, fixed: [] }] });
+  if (!isDemo()) return;
+  sample.textContent = text;
+  result.dataset.sample = join(words, (i) => words[i].text);
+}
+
+async function playDemo() {
+  for (const line of ["nay kaung lar", "coffee thauk ya aung", SAMPLE[0]]) {
+    await wait(2000);
+    for (let old = sample.textContent; isDemo() && (old = old.slice(0, -2)); ) {
+      await showSample(old);
+      await wait(16);
+    }
+    if (!isDemo() || !(await typeOut(line, 78, showSample))) return;
+  }
+}
+
 for (const example of document.querySelectorAll(".try")) {
   example.onclick = () => {
     remember();
-    write(example.textContent);
-    if (!touched) typed.focus();
+    if (!touched) typed.focus({ preventScroll: true });
+    typeOut(example.textContent, 34, write);
   };
 }
+
+// ---- Zen: the sheet grows until the writing is all there is
+
+let zen = false;
+let moves = [];
+const parts = [...document.querySelectorAll("header > *, main > :not(hr)")];
+
+function sheetTop() {
+  const { top, transform } = getComputedStyle(main, "::before");
+  return main.getBoundingClientRect().top + parseFloat(top) + new DOMMatrix(transform).m42;
+}
+
+/** Where the parts are on the screen. A pane goes by its text, and is `whole` if that is one line. */
+const places = () => parts.map((part) => {
+  const box = part.getBoundingClientRect();
+  const text = part.querySelector("#sample, #result") ?? part;
+  const { left, top } = text.getBoundingClientRect();
+  const size = parseFloat(getComputedStyle(text).fontSize);
+  return {
+    left,
+    top,
+    size: size * box.width / part.offsetWidth,
+    origin: `${left - box.left}px ${top - box.top}px`,
+    whole: box.width > 0 && (text === part || text.offsetHeight < 2.5 * size),
+  };
+});
+
+function setZen(on, duration = STILL ? 0 : 560) {
+  if (on === zen) return;
+  zen = on;
+  endDemo();
+  if (choices.matches(":popover-open")) choices.hidePopover();
+  $("zen").ariaLabel = on ? "Exit Zen" : "Zen";
+  $("zen").querySelector("span").textContent = on ? "Exit" : "Zen";
+  $("intro").inert = on;
+  for (const bar of document.querySelectorAll("[data-zen]")) {
+    [bar.content, bar.dataset.zen] = [bar.dataset.zen, bar.content];
+  }
+
+  // The page changes at once. Then everything moves there from where it was.
+  const [oldTop, old] = [sheetTop(), places()];
+  for (const move of moves) move.cancel();
+  const { classList } = document.body;
+  classList.toggle("zen", on);
+  classList.add("moving");
+  scrollTo(0, 0);
+  // Before anything moves, so that a phone sees the field where it will be.
+  if (on || !touched) typed.focus({ preventScroll: true });
+  else typed.blur();
+  toEnd();
+  follow();
+
+  const slide = `translateY(${oldTop - sheetTop()}px)`;
+  const move = (part, from, pseudoElement) =>
+    part.animate([from, {}], { duration, easing: "cubic-bezier(.32, .72, .1, 1)", pseudoElement });
+  moves = [
+    move(main, { transform: slide }, "::before"),
+    move(document.querySelector("hr"), { opacity: 0 }),
+    ...places().map((now, i) => {
+      const was = old[i];
+      // More than a line breaks at other places now, so it comes in with the sheet.
+      if (!was.whole || !now.whole) return move(parts[i], { opacity: 0, transform: slide });
+      parts[i].style.transformOrigin = now.origin;
+      return move(parts[i], {
+        transform: `translate(${was.left - now.left}px, ${was.top - now.top}px) scale(${was.size / now.size})`,
+      });
+    }),
+  ];
+  moves[0].onfinish = () => classList.remove("moving");
+}
+
+function toggleZen() {
+  setZen(!zen);
+  saved.set("zen", zen && "yes");
+}
+$("zen").onclick = toggleZen;
+addEventListener("keydown", (event) => {
+  // The first Escape is for an open dropdown.
+  if (event.key !== "Escape" || !zen || event.defaultPrevented || event.isComposing) return;
+  if (!document.querySelector(":popover-open")) toggleZen();
+});
+
+// A tap anywhere on the sheet is to write. A phone's keyboard takes half the
+// page, so there the writing gets the rest.
+main.addEventListener("click", ({ target }) => {
+  if (closing || target.closest("button, .word") || !getSelection().isCollapsed) return;
+  if (zen && !target.closest("#writing")) return;
+  if (touched) setZen(true);
+  typed.focus();
+});
 
 // The keyboard of a phone covers the page, so the page ends where it starts.
 window.visualViewport?.addEventListener("resize", () => {
@@ -610,7 +760,6 @@ $("share").onclick = async () => {
 
 async function learn() {
   saved.set("welcomed", "yes");
-  $("welcome").hidden = true;
   if (!on("learning")) return;
   const key = (s) => [s.text, ...s.words.map((w) => w.text)].join("\n");
   const fresh = shown.filter((s) => !learned.has(key(s)));
@@ -648,6 +797,13 @@ try {
   write(message, words);
 } catch { /* No draft. */ }
 
+if (saved.get("zen")) setZen(true, 0);
+else {
+  // The demo is for those who haven't copied or shared anything yet.
+  document.body.classList.toggle("demo", !before && !saved.get("welcomed"));
+  if (!touched) typed.focus();
+}
+
 ask("open", { person: saved.get("person") })
   .catch(() => {
     // What was saved may be damaged. Try once more without it.
@@ -658,6 +814,7 @@ ask("open", { person: saved.get("person") })
     ready = true;
     loaded();
     update();
+    if (isDemo() && !STILL) playDemo();
   }, failed)
   .then(keepOffline);
 
