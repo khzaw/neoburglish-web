@@ -415,6 +415,8 @@ async function openChoices(span) {
   }
 
   span.classList.add("picked");
+  // After a touch the keys go to the text, so there the numbers would do nothing.
+  choices.classList.toggle("numbered", !touched);
   if (!choices.matches(":popover-open")) choices.showPopover();
   place();
   if (!touched) choices.querySelector("[aria-selected=true]")?.focus({ preventScroll: true });
@@ -489,23 +491,51 @@ function choose(sentence, words, typedAs) {
   update();
 }
 
-// ---- Keys: down opens the choices, left and right go from word to word
+// ---- Keys: down opens the choices, a number takes one, left and right go from word to word
 
-typed.addEventListener("keydown", (event) => {
-  const at = typed.selectionStart;
-  if (event.key !== "ArrowDown" || !(event.altKey || at === typed.value.length)) return;
+let opening = null; // resolves once the choices that a key asked for are open
+
+/** Opens the choices for the word before the caret, once the page shows what is typed. */
+async function openLast() {
+  const [message, at] = [typed.value, typed.selectionStart];
+  await reading;
+  if (typed.value !== message || document.activeElement !== typed) return;
   const sentence = sentenceAt(at);
   const words = sentence ? [...sentence.node.querySelectorAll(".word")] : [];
   const span = words.findLast((w) => sentence.start + sentence.words[w.dataset.word].start < at);
-  if (!span) return;
+  if (span) await openChoices(span);
+}
+
+/** The number on a key. If the key gives something else, such as ၁ or a French &, its place counts. */
+function numberOn({ key, code, ctrlKey, metaKey, altKey }) {
+  if (ctrlKey || metaKey || altKey) return;
+  return (key.match(/^[1-9]$/) ?? code.match(/(?<=^Digit)[1-9]$/))?.[0];
+}
+
+function take(number) {
+  if (choices.matches(":popover-open")) choices.children[number - 1]?.click();
+}
+
+typed.addEventListener("keydown", (event) => {
+  // A fast typist is ahead of the dropdown.
+  const number = opening && numberOn(event);
+  if (number) {
+    event.preventDefault();
+    opening.then(() => take(number));
+    return;
+  }
+  if (event.key !== "ArrowDown") return;
+  if (!event.altKey && typed.selectionStart !== typed.value.length) return;
   event.preventDefault();
   touched = false;
-  openChoices(span);
+  opening ??= openLast().finally(() => (opening = null));
 });
 
 choices.addEventListener("keydown", (event) => {
   const row = document.activeElement;
-  if (event.key === "ArrowDown") row.nextElementSibling?.focus();
+  const number = numberOn(event);
+  if (number) take(number);
+  else if (event.key === "ArrowDown") row.nextElementSibling?.focus();
   else if (event.key === "ArrowUp") row.previousElementSibling?.focus();
   else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     const words = [...result.querySelectorAll(".word")];
