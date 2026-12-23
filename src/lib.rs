@@ -59,6 +59,17 @@ impl Page {
         out
     }
 
+    /// Goes by all that was learned so far, which can be more than was learned
+    /// here. `person` is as for `open`.
+    pub fn adopt(&mut self, person: &str) -> Result<(), String> {
+        let person = Person::from_text(person)?;
+        if person != self.person {
+            self.person = person;
+            self.adapt();
+        }
+        Ok(())
+    }
+
     /// Changes which words the writer has chosen before, one on each line:
     /// `<word before><tab><letters typed><tab><word>`.
     pub fn prefer(&mut self, choices: &str) {
@@ -214,6 +225,17 @@ mod exports {
         }))
     }
 
+    /// Answers like `open`.
+    #[unsafe(no_mangle)]
+    unsafe extern "C" fn adopt(person: *mut u8, length: usize) -> usize {
+        let person = unsafe { text(person, length) };
+        let done = PAGE.with_borrow_mut(|page| match page {
+            Some(page) => page.adopt(&person),
+            None => Ok(()),
+        });
+        reply(done.err().unwrap_or_default())
+    }
+
     #[unsafe(no_mangle)]
     unsafe extern "C" fn prefer(choices: *mut u8, length: usize) -> usize {
         let choices = unsafe { text(choices, length) };
@@ -244,6 +266,29 @@ mod exports {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neoburglish::Options;
+
+    #[test]
+    fn learning_adds_to_what_was_learned_elsewhere() {
+        let everyone = Habits::from_text("onset\tန\tn:0\nending\tအေ\tay:0").unwrap();
+        let page = || Page {
+            engine: Engine::with_habits(Model::default(), everyone.clone(), Options::default()),
+            everyone: everyone.clone(),
+            person: Person::default(),
+        };
+        let (mut one, mut other) = (page(), page());
+        let first = one.learn("nay", "0\t3\tနေ");
+        assert!(first.contains("\tn:1.0\n"), "{first}");
+        other.adopt(&first).unwrap();
+        let both = other.learn("nay", "0\t3\tနေ");
+        assert!(both.contains("\tn:2.0\n"), "{both}");
+        // It goes by what it is given, also if that is less.
+        other.adopt("").unwrap();
+        assert_eq!(other.learn("nay", "0\t3\tနေ"), first);
+        // What can't be read changes nothing.
+        assert!(other.adopt("nonsense").is_err());
+        assert_eq!(other.person.to_text(), first);
+    }
 
     #[test]
     fn positions_count_utf16_units() {

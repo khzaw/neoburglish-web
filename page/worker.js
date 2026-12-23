@@ -110,6 +110,12 @@ function best({ text, fixed }, until = Infinity) {
   }
 }
 
+/** Goes by how this person has spelled so far, in any tab. */
+function adopt(person) {
+  const problem = call("adopt", person);
+  if (problem) throw new Error(problem);
+}
+
 const jobs = {
   open: ({ person, picks }) => open(person, picks),
   best({ parts }) {
@@ -118,7 +124,11 @@ const jobs = {
   },
   choices: ({ text, fixed, limit }) => read(text, fixed, limit).readings,
   // What is on the page stays as it was read. Learning shows in new messages.
-  learn: ({ text, words }) => call("learn", text, lines(words)),
+  adopt: ({ person }) => adopt(person),
+  learn({ person, text, words }) {
+    adopt(person);
+    return call("learn", text, lines(words));
+  },
   // A word that was put right is right in the rest of the text too.
   prefer({ picks }) {
     call("prefer", picks);

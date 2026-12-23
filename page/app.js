@@ -57,20 +57,29 @@ $("retry").onclick = () => location.reload();
 
 function store(kind) {
   const name = (key) => `neoburglish.${key}`;
+  const refused = {}; // what the browser won't keep, for as long as the page is open
   return {
     get(key) {
-      try { return window[kind].getItem(name(key)) ?? ""; } catch { return ""; }
+      try { return refused[key] ?? window[kind].getItem(name(key)) ?? ""; } catch { return ""; }
     },
     set(key, value) {
       try {
         if (value) window[kind].setItem(name(key), value);
         else window[kind].removeItem(name(key));
-      } catch { /* Nothing is kept, and the page still works. */ }
+        delete refused[key];
+      } catch { refused[key] = value || ""; }
     },
   };
 }
 const saved = store("localStorage");
 const draft = store("sessionStorage");
+
+/**
+ * What it has learned: how often each sound was spelled in each way, the words
+ * to leave in English, and the words chosen for some letters. All tabs add to
+ * these, so they are read again each time and never kept here.
+ */
+const LEARNT = ["person", "kept", "picks"];
 
 // ---- State
 
@@ -79,9 +88,7 @@ let before = ""; // the text the chosen words belong to
 let chosen = []; // {start, end, text, gap}: words the writer picked
 let shown = []; // {start, end, text, words, dressed, node}: the sentences on the page
 let learned = new Set();
-let kept = new Set((saved.get("kept") || ENGLISH).split(" ")); // words to leave in English
 let visited = []; // {start, end, text}: words in doubt that Tab has been to
-let picks = readPicks(); // "<word before>\t<letters>": the word chosen for them there
 let forgotten = null; // what Forget took away, until something new is learned
 
 const letter = (c) => /[a-z]/i.test(c ?? "");
@@ -170,6 +177,7 @@ function carryOver(old, now) {
  * the words its writer has kept in English before.
  */
 function settled({ start, end, text }) {
+  const kept = readKept();
   const picks = shift(chosen.filter((w) => w.start >= start && w.end <= end), -start);
   const english = [...text.matchAll(/[a-z]+/gi)]
     .map((found) => ({ start: found.index, end: found.index + found[0].length, text: found[0] }))
@@ -178,12 +186,16 @@ function settled({ start, end, text }) {
   return [...picks, ...english];
 }
 
+const readKept = () => new Set((saved.get("kept") || ENGLISH).split(" "));
+
 /** Remembers whether to leave a word in English, here and in later messages. */
 function keep(word, inEnglish) {
+  const kept = readKept();
   if (inEnglish === kept.has(word)) return;
   if (inEnglish) kept.add(word);
   else kept.delete(word);
-  saved.set("kept", [...kept].join(" "));
+  // With nothing saved, the usual ones would be back.
+  saved.set("kept", [...kept].join(" ") || " ");
   forgotten = null;
   showForget();
 }
@@ -191,6 +203,7 @@ function keep(word, inEnglish) {
 /** Words chosen before that are kept. Older ones are dropped. */
 const PICKS = 2000;
 
+/** By "<word before>\t<letters>", the word chosen for them there. */
 function readPicks() {
   const lines = saved.get("picks").split("\n").filter(Boolean);
   return new Map(lines.map((line) => {
@@ -218,6 +231,7 @@ function picksFrom({ start: from, text, words: old }, words) {
 /** Remembers words chosen for some letters, or forgets those without a word. */
 function pick(changes) {
   if (!changes.length) return;
+  const picks = readPicks();
   for (const [key, word] of changes) {
     picks.delete(key);
     if (word) picks.set(key, word);
@@ -613,8 +627,8 @@ const snapshot = (word, at = typed.selectionStart, changes = []) => ({
   chosen,
   at,
   word,
-  inEnglish: kept.has(word),
-  picks: changes.map(([key]) => [key, picks.get(key)]),
+  inEnglish: readKept().has(word),
+  picks: changes.map(([key]) => [key, readPicks().get(key)]),
 });
 
 /**
@@ -950,14 +964,32 @@ async function learn() {
   for (const s of fresh) learned.add(key(s));
   const words = fresh.flatMap((s) => shift(s.words.filter((w) => letter(s.text[w.start])), s.start));
   if (!words.length) return;
-  saved.set("person", await ask("learn", { text: typed.value, words }));
+  const message = { text: typed.value, words };
+  let person, more;
+  do {
+    person = saved.get("person");
+    more = await ask("learn", { person, ...message });
+    // This takes a moment. If another tab has saved meanwhile, start again from that.
+  } while (saved.get("person") !== person);
+  saved.set("person", more);
   forgotten = null;
   showForget();
 }
 
+// What another tab learns or forgets, this one does too.
+addEventListener("storage", ({ key }) => {
+  const own = key?.replace("neoburglish.", ""); // none if everything was cleared
+  if (own && !LEARNT.includes(own)) return;
+  forgotten = null;
+  showForget();
+  ask("adopt", { person: saved.get("person") }).catch(() => {});
+  if (own === "person") return;
+  ask("prefer", { picks: saved.get("picks") }).catch(() => {});
+  update();
+});
 
 function showForget() {
-  $("forget").hidden = !forgotten && !["person", "kept", "picks"].some(saved.get);
+  $("forget").hidden = !forgotten && !LEARNT.some(saved.get);
   $("forget").replaceChildren(...(forgotten ? ["Forgotten", make("b", "", "Undo")] : ["Forget my spelling"]));
 }
 showForget();
@@ -969,8 +1001,6 @@ $("forget").onclick = async () => {
   saved.set("person", back?.person);
   saved.set("kept", back?.kept);
   saved.set("picks", back?.picks);
-  kept = new Set((back?.kept || ENGLISH).split(" "));
-  picks = readPicks();
   learned.clear();
   showForget();
   await openEngine();
@@ -992,10 +1022,10 @@ else {
 }
 
 openEngine()
-  .catch(() => {
-    // What was saved may be damaged. Try once more without it.
+  .catch(async () => {
+    // What was saved may be damaged. It only goes if the engine opens without it.
+    await ask("open", { person: "", picks: saved.get("picks") });
     saved.set("person", "");
-    return openEngine();
   })
   .then(() => {
     ready = true;
