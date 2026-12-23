@@ -214,13 +214,17 @@ function draw() {
 
 const sentenceAt = (at) => shown.find((s) => at <= s.end) ?? shown.at(-1);
 
-/** Keeps the sentence being typed in view, and lit. */
+let resting = null; // where the caret was when a word was tapped
+
+/** Keeps the sentence being typed lit, and in view until a word is tapped. */
 function follow() {
   const active = document.activeElement === typed;
   result.classList.toggle("follow", active && shown.length > 1);
   if (!active) return;
   const here = sentenceAt(typed.selectionStart)?.node;
   for (const { node } of shown) node.classList.toggle("here", node === here);
+  if (typed.selectionStart === resting) return;
+  resting = null;
   if (typed.selectionStart === typed.value.length) {
     for (const pane of [$("writing"), written]) pane.scrollTop = pane.scrollHeight;
   } else {
@@ -247,6 +251,7 @@ async function openChoices(span) {
   const from = near[0]?.start < word.start ? near[0].start : 0;
   const to = near.at(-1)?.end > word.end ? near.at(-1).end : source.length;
   const now = (picked = { span, sentence, index });
+  resting = typed.selectionStart;
   const readings = await ask("choices", {
     text: source.slice(from, to),
     fixed: shift(near.filter((w) => letter(source[w.start])), -from),
@@ -284,7 +289,7 @@ async function openChoices(span) {
   span.classList.add("picked");
   if (!choices.matches(":popover-open")) choices.showPopover();
   place();
-  choices.querySelector("[aria-selected=true]")?.focus({ preventScroll: true });
+  if (!touched) choices.querySelector("[aria-selected=true]")?.focus({ preventScroll: true });
   saved.set("tapped", "yes");
   $("hint").hidden = true;
 }
@@ -294,11 +299,11 @@ function place() {
   if (!picked) return;
   const gap = 8;
   const word = picked.span.getBoundingClientRect();
-  const height = window.visualViewport?.height ?? innerHeight;
+  const { offsetTop: top, height } = window.visualViewport ?? { offsetTop: 0, height: innerHeight };
   choices.style.maxHeight = "none";
   const { width, height: wanted } = choices.getBoundingClientRect();
-  const below = height - word.bottom - 2 * gap;
-  const above = word.top - 2 * gap;
+  const below = top + height - word.bottom - 2 * gap;
+  const above = word.top - top - 2 * gap;
   const up = below < Math.min(wanted, 190) && above > below;
   const tall = Math.min(wanted, up ? above : below);
   choices.style.maxHeight = `${tall}px`;
@@ -322,9 +327,13 @@ result.addEventListener("click", ({ target }) => {
 });
 written.addEventListener("scroll", place);
 
-// Going back to the text would bring up the keyboard of a phone.
+// On a phone, moving the focus would open or close the keyboard. So a tap on a
+// word, a choice or a button leaves the focus where it is.
 let touched = false;
 addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch"), true);
+addEventListener("mousedown", (event) => {
+  if (touched && event.target.closest(".word, button")) event.preventDefault();
+});
 
 /**
  * Fixes these words of a sentence, which were typed as `typedAs`. The words
@@ -352,6 +361,7 @@ typed.addEventListener("keydown", (event) => {
   const span = words.findLast((w) => sentence.start + sentence.words[w.dataset.word].start < at);
   if (!span) return;
   event.preventDefault();
+  touched = false;
   openChoices(span);
 });
 
@@ -412,7 +422,7 @@ addEventListener("keydown", (event) => {
 });
 $("undo").onclick = () => {
   undo();
-  typed.focus();
+  if (!touched) typed.focus();
 };
 
 // ---- Typing
@@ -434,6 +444,7 @@ typed.addEventListener("input", ({ inputType }) => {
   const newWord = kind === "insert" && /(^|\s)\S$/.test(typed.value.slice(0, at));
   if (!kind || newWord || joins?.kind !== kind || joins.at !== caret) remember("", caret);
   joins = { kind, at };
+  resting = null;
   changed();
 });
 
