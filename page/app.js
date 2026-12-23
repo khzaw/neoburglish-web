@@ -133,6 +133,7 @@ async function restart() {
 
 function failed() {
   ready = false;
+  $("copy").disabled = true;
   $("status").textContent = "Couldn’t load. Reload.";
   return false;
 }
@@ -182,6 +183,7 @@ function draw() {
     drawn.set(key, [...(drawn.get(key) ?? []), sentence.node]);
   }
   result.replaceChildren(...shown.map((s) => s.node));
+  $("copy").disabled = !shown.length;
   $("hint").hidden = Boolean(saved.get("tapped")) || !result.querySelector(".unsure");
   draft.set("draft", typed.value && JSON.stringify({ message: typed.value, chosen }));
   follow();

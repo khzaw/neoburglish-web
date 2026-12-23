@@ -99,6 +99,7 @@ hr { border: 0; background: var(--line); }
 .follow .here span { color: var(--text); }
 #copy { transition: opacity .1s; }
 .reading #copy { opacity: .35; transition-delay: .3s; }
+#copy:disabled { opacity: .35; cursor: default; }
 .together { white-space: nowrap; }
 .word { display: inline-block; max-width: 100%; white-space: normal; line-height: 1.7; cursor: pointer; }
 .word:hover { box-shadow: inset 0 -2px var(--quiet); }
