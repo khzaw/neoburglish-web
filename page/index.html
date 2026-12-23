@@ -16,7 +16,6 @@
 <body class="empty">
 <header>
   <h1>neoburglish</h1>
-  <p id="status" role="status"></p>
   <button type="button" id="undo" class="round" aria-label="Undo" hidden>
     <svg viewBox="0 0 20 20" class="line"><path d="M7.5 3.5L4 7l3.5 3.5M4 7h7.5a4.5 4.5 0 0 1 0 9H7"/></svg>
   </button>
@@ -37,7 +36,10 @@
   </section>
   <hr>
   <section class="pane" id="written">
-    <p class="column" id="result" lang="my" aria-label="Burmese"></p>
+    <div class="column">
+      <p id="result" lang="my" aria-label="Burmese"></p>
+      <div id="loading"><p id="status" role="status"></p><span id="percent" aria-hidden="true"></span><button type="button" id="retry" hidden>Try again</button></div>
+    </div>
   </section>
 </main>
 

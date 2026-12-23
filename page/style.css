@@ -44,8 +44,7 @@ header {
   gap: .375rem;
   padding: .75rem max(var(--edge), env(safe-area-inset-right)) .75rem max(var(--edge), env(safe-area-inset-left));
 }
-h1 { color: var(--quiet); font-size: inherit; font-weight: 500; }
-#status { flex: 1; padding-inline: .75rem; color: var(--quiet); }
+h1 { margin-inline-end: auto; color: var(--quiet); font-size: inherit; font-weight: 500; }
 .round { display: grid; place-content: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--quiet); }
 .round:hover { background: var(--lit); color: var(--text); }
 svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
@@ -63,7 +62,12 @@ svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 
 /* When stacked, the taller Burmese lines get more of the page. */
 main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 42fr) 1px minmax(0, 58fr); }
-hr { border: 0; background: var(--line); }
+hr { --along: to right; border: 0; background: var(--line); }
+.loading hr { background: linear-gradient(var(--along), var(--text) var(--loaded, 0%), var(--line) 0); }
+#loading { display: flex; gap: .375rem; color: var(--quiet); }
+body:not(.loading) #percent { display: none; }
+#percent { font-variant-numeric: tabular-nums; }
+#retry { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
 .pane {
   --fade: 1rem;
   overflow-y: auto;
@@ -125,6 +129,7 @@ body:has(#hint:not([hidden])) #result { padding-bottom: 4.5rem; }
     --read: min(3.125vw, 3rem);
   }
   main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 1px minmax(0, 1fr); }
+  hr { --along: to bottom; }
   #hint { left: 75%; }
 }
 

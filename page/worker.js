@@ -4,10 +4,22 @@ let files;
 let engine;
 let known = new Map();
 
-async function get(url) {
+/** Fetches a file, and tells `heard` how much of it is here, from 0 to 1. */
+async function get(url, heard) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  const data = await response.arrayBuffer();
+  // The length is of what is sent, so it says nothing if the server packed it.
+  const packed = response.headers.has("content-encoding");
+  const length = packed ? 0 : Number(response.headers.get("content-length"));
+  let here = 0;
+  const count = new TransformStream({
+    transform(chunk, out) {
+      here += chunk.length;
+      if (length) heard?.(here / length);
+      out.enqueue(chunk);
+    },
+  });
+  const data = await new Response(response.body.pipeThrough(count)).arrayBuffer();
   const [a, b] = new Uint8Array(data, 0, 2);
   if (a !== 0x1f || b !== 0x8b) return data;
   const plain = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
@@ -15,7 +27,11 @@ async function get(url) {
 }
 
 async function open(person) {
-  files ??= Promise.all([get("engine.wasm").then((x) => WebAssembly.compile(x)), get("model.bin.gz")]);
+  // The model is by far the larger, so it stands for both.
+  files ??= Promise.all([
+    get("engine.wasm").then((x) => WebAssembly.compile(x)),
+    get("model.bin.gz", (loaded) => postMessage({ loaded })),
+  ]);
   const [program, model] = await files;
   engine = (await WebAssembly.instantiate(program)).exports;
   known = new Map();

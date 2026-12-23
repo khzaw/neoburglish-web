@@ -19,13 +19,36 @@ function ask(job, data) {
     worker.postMessage({ id: jobs, job, ...data });
   });
 }
-worker.onmessage = ({ data: { id, answer, error } }) => {
+worker.onmessage = ({ data: { id, answer, error, loaded } }) => {
+  if (loaded) return showLoaded(loaded);
   const { resolve, reject } = waiting.get(id);
   waiting.delete(id);
   if (error) reject(new Error(error));
   else resolve(answer);
 };
 worker.onerror = () => failed();
+
+// ---- Loading, shown along the line between the two texts
+
+// The browser usually has the files already, and then there's nothing to show.
+const slow = setTimeout(() => {
+  document.body.classList.add("loading");
+  $("status").textContent = "Loading";
+}, 400);
+
+function showLoaded(part) {
+  const percent = `${Math.floor(part * 100)}%`;
+  document.body.style.setProperty("--loaded", percent);
+  $("percent").textContent = percent;
+}
+
+function loaded(problem = "") {
+  clearTimeout(slow);
+  document.body.classList.remove("loading");
+  $("status").textContent = problem;
+  $("retry").hidden = !problem;
+}
+$("retry").onclick = () => location.reload();
 
 // ---- What the browser remembers. The draft lasts as long as the tab.
 
@@ -112,6 +135,8 @@ function keep(word, inEnglish) {
   showForget();
 }
 
+const saveDraft = () => draft.set("draft", before && JSON.stringify({ message: before, chosen }));
+
 // ---- Reading
 
 let reading = null; // resolves once the page shows what is typed
@@ -157,7 +182,7 @@ async function restart() {
 function failed() {
   ready = false;
   $("copy").disabled = true;
-  $("status").textContent = "Couldn’t load. Reload.";
+  loaded("Couldn’t load.");
   return false;
 }
 
@@ -207,8 +232,8 @@ function draw() {
   }
   result.replaceChildren(...shown.map((s) => s.node));
   $("copy").disabled = !shown.length;
+  saveDraft();
   $("hint").hidden = Boolean(saved.get("tapped")) || !result.querySelector(".unsure");
-  draft.set("draft", typed.value && JSON.stringify({ message: typed.value, chosen }));
   follow();
 }
 
@@ -452,6 +477,7 @@ function changed() {
   const message = typed.value;
   carryOver(before, message);
   before = message;
+  saveDraft();
   const empty = !message.trim();
   document.body.classList.toggle("empty", empty);
   $("undo").hidden = !past.length;
@@ -464,8 +490,7 @@ function changed() {
     draw();
     if (ready) ask("startAfresh");
   }
-  if (ready) update();
-  else $("status").textContent = empty ? "" : "Loading";
+  update();
 }
 
 function write(message, words = []) {
@@ -563,6 +588,6 @@ ask("open", { person: saved.get("person") })
   })
   .then(() => {
     ready = true;
-    $("status").textContent = "";
+    loaded();
     update();
   }, failed);
