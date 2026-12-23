@@ -31,6 +31,10 @@ fetches what changed and the second one shows it.
 `docker build -t neoburglish .` puts the page in a container that serves it on
 port 8080. Every push to `master` publishes one as `ghcr.io/khzaw/neoburglish`.
 
+Chat apps show a picture with a link to the page if they know its full address.
+Give it to the build as `SITE=https://example.com ./build.sh`. For the published
+container, set it as a variable named `SITE` in the repository's Actions settings.
+
 ## Files
 
 | File | Job |

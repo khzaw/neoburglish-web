@@ -5,7 +5,8 @@ WORKDIR /app
 COPY engine/data/fetch.sh engine/data/
 RUN engine/data/fetch.sh
 COPY . .
-RUN ./build.sh
+ARG SITE
+RUN SITE="$SITE" ./build.sh
 # Compressed once here, so the server has nothing to compress for each visitor.
 RUN cd dist && for f in *.html *.js *.css *.svg *.txt *.wasm; do \
       brotli --keep --best "$f" && gzip --keep --best "$f" || exit 1; \
