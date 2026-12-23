@@ -4,6 +4,8 @@ const [typed, result, written, choices] = ["typed", "result", "written", "choice
 /** Words less likely than this to be right are underlined. */
 const UNSURE = 0.6;
 const CHOICES = 7;
+/** Words to leave in English from the start: read as Burmese, they come out crude. */
+const ENGLISH = "email light live page stream";
 
 // ---- The engine, in its own thread
 
@@ -51,6 +53,7 @@ let before = ""; // the text the chosen words belong to
 let chosen = []; // {start, end, text, gap}: words the writer picked
 let shown = []; // {start, end, text, words, node}: the sentences on the page
 let learned = new Set();
+let kept = new Set((saved.get("kept") || ENGLISH).split(" ")); // words to leave in English
 let spaces = saved.get("spaces") !== "off"; // whether to put them between phrases
 let cleared = null; // what Clear took away
 
@@ -86,6 +89,28 @@ function carryOver(old, now) {
   });
 }
 
+/**
+ * What is settled in a sentence before it is read: the chosen words in it, and
+ * the words its writer has kept in English before.
+ */
+function settled({ start, end, text }) {
+  const picks = shift(chosen.filter((w) => w.start >= start && w.end <= end), -start);
+  const english = [...text.matchAll(/[a-z]+/gi)]
+    .map((found) => ({ start: found.index, end: found.index + found[0].length, text: found[0] }))
+    .filter((w) => kept.has(w.text.toLowerCase()))
+    .filter((w) => picks.every((pick) => pick.end <= w.start || pick.start >= w.end));
+  return [...picks, ...english];
+}
+
+/** Remembers whether to leave a word in English, here and in later messages. */
+function keep(word, inEnglish) {
+  if (inEnglish === kept.has(word)) return;
+  if (inEnglish) kept.add(word);
+  else kept.delete(word);
+  saved.set("kept", [...kept].join(" "));
+  $("forget").hidden = false;
+}
+
 // ---- Reading
 
 let reading = null; // resolves once the page shows what is typed
@@ -107,10 +132,7 @@ async function readAll() {
     again = false;
     const message = typed.value;
     const parts = sentences(message);
-    const asked = parts.map((part) => ({
-      text: part.text,
-      fixed: shift(chosen.filter((w) => w.start >= part.start && w.end <= part.end), -part.start),
-    }));
+    const asked = parts.map((part) => ({ text: part.text, fixed: settled(part) }));
     try {
       const answers = await ask("best", { parts: asked });
       again ||= answers.some((answer) => !answer.done);
@@ -231,6 +253,12 @@ async function openChoices(span) {
   }).catch(() => []);
   if (picked !== now || !span.isConnected) return;
 
+  // The whole word as typed, for English in a Burmese message.
+  let [start, end] = [word.start, word.end];
+  while (letter(source[start - 1])) start--;
+  while (letter(source[end])) end++;
+  const asTyped = source.slice(start, end);
+
   choices.replaceChildren();
   const seen = new Set();
   const add = (option, latin) => {
@@ -242,20 +270,15 @@ async function openChoices(span) {
     row.role = "option";
     if (!latin) row.lang = "my";
     row.ariaSelected = String(label === word.text);
-    row.onclick = () => choose(sentence, option);
+    row.onclick = () => choose(sentence, option, asTyped.toLowerCase());
     choices.append(row);
   };
   add([word], letter(word.text[0]));
+  if (!asTyped.includes(" ")) add([{ start, end, text: asTyped, gap: false }], true);
   for (const reading of readings) {
     const option = shift(reading, from).filter((w) => w.start >= word.start && w.end <= word.end);
     if (option.length && !letter(option[0].text[0])) add(option, false);
   }
-  // The whole word as typed, for English in a Burmese message.
-  let [start, end] = [word.start, word.end];
-  while (letter(source[start - 1])) start--;
-  while (letter(source[end])) end++;
-  const kept = source.slice(start, end);
-  if (!kept.includes(" ")) add([{ start, end, text: kept, gap: false }], true);
 
   span.classList.add("picked");
   if (!choices.matches(":popover-open")) choices.showPopover();
@@ -302,12 +325,16 @@ written.addEventListener("scroll", place);
 let touched = false;
 addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch"), true);
 
-/** Fixes these words of a sentence. The words around them are read again. */
-function choose(sentence, words) {
-  const kept = shift(words, sentence.start);
+/**
+ * Fixes these words of a sentence, which were typed as `typedAs`. The words
+ * around them are read again.
+ */
+function choose(sentence, words, typedAs) {
+  const picks = shift(words, sentence.start);
   chosen = chosen
-    .filter((old) => kept.every((w) => old.end <= w.start || old.start >= w.end))
-    .concat(kept.map(({ start, end, text, gap }) => ({ start, end, text, gap })));
+    .filter((old) => picks.every((w) => old.end <= w.start || old.start >= w.end))
+    .concat(picks.map(({ start, end, text, gap }) => ({ start, end, text, gap })));
+  if ($("learning").checked) keep(typedAs, latin(words[0]));
   choices.hidePopover();
   if (!touched) typed.focus({ preventScroll: true });
   update();
@@ -433,9 +460,11 @@ $("spaces").onchange = () => {
 
 $("learning").checked = saved.get("learning") !== "off";
 $("learning").onchange = () => saved.set("learning", $("learning").checked ? "" : "off");
-$("forget").hidden = !saved.get("person");
+$("forget").hidden = !saved.get("person") && !saved.get("kept");
 $("forget").onclick = async () => {
   saved.set("person", "");
+  saved.set("kept", "");
+  kept = new Set(ENGLISH.split(" "));
   learned.clear();
   $("forget").hidden = true;
   $("menu").hidePopover();
