@@ -3,8 +3,9 @@
 A web page for typing Burmese in Latin letters.
 
 It runs the [neoburglish](https://github.com/khzaw/neoburglish) engine in the
-browser, so what you type stays on your device. Type on top, and copy the
-Burmese from below. Tap a word to change it or to keep it in English.
+browser, so what you type stays on your device. The Burmese appears beside
+what you type on wide screens and below it on smaller screens. Click or tap
+a word to change it or to keep it in English, then copy the result.
 
 ## Build
 

@@ -62,8 +62,7 @@ svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 }
 .empty #copy, .empty:not(.cleared) #clear { visibility: hidden; }
 
-/* What is typed, and the Burmese under it */
-/* Burmese lines are taller, so they get more of the page. */
+/* When stacked, the taller Burmese lines get more of the page. */
 main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 42fr) 1px minmax(0, 58fr); }
 hr { border: 0; background: var(--line); }
 .pane {
@@ -119,6 +118,15 @@ hr { border: 0; background: var(--line); }
   pointer-events: none;
 }
 body:has(#hint:not([hidden])) #result { padding-bottom: 4.5rem; }
+
+@media (min-width: 75rem) {
+  :root {
+    --typed: 400 min(2.75vw, 2.625rem)/1.35;
+    --read: min(3.125vw, 3rem);
+  }
+  main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 1px minmax(0, 1fr); }
+  #hint { left: 75%; }
+}
 
 /* Dropdowns */
 .list {
