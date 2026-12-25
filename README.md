@@ -3,15 +3,15 @@
 A web page for typing Burmese in Latin letters.
 
 It runs the [neoburglish](https://github.com/khzaw/neoburglish) engine in the
-browser. The Burmese appears below what you type. Click or tap a word to change
-it or to keep it in English, then copy the result.
+browser. The Burmese appears below what you type, and English words in it stay in
+English. Click or tap a word to change it, then copy the result.
 
 It all works from the keyboard too:
 
 | Key | What it does |
 |---|---|
 | Down | Opens the choices for the word just typed. In the middle of a text, Alt and Down do. |
-| 1 to 9 | Takes the choice with that number |
+| 1 to 9 | Takes the choice with that number. 2 is always the word in the other language. |
 | Left, Right | Goes to the choices for the word next to it |
 | Tab, Shift+Tab | Goes to the next or the previous underlined word, which are those it isn't sure of |
 | Ctrl+Enter or ⌘ Return | Copies the Burmese |
@@ -20,8 +20,9 @@ It all works from the keyboard too:
 Selecting all and copying takes the Burmese too, not the letters typed for it.
 
 Each word you change teaches it: the next time you type those letters after the
-same word, your choice comes first. To start over, choose "Forget my spelling"
-in the menu.
+same word, your choice comes first. A borrowed word such as `photo` means the same
+in English and in Burmese, so for those one choice counts everywhere. To start
+over, choose "Forget my spelling" in the menu.
 
 At the first letter the writing takes over the space of the intro, and its heading
 goes up next to the name. Once you have copied something, the page opens that way.

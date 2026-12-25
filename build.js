@@ -26,7 +26,7 @@ Word counts from myWord, https://github.com/ye-kyaw-thu/myWord
 
 ${licence.replace(/^Copyright .*/m, "Copyright (c) 2021 Ye Kyaw Thu")}
 
-Spacing learned from Voice of America articles in Multilingual Open Text,
+Spacing and English words learned from Voice of America articles in Multilingual Open Text,
 https://github.com/bltlab/mot, by Chester Palen-Michel, June Kim and
 Constantine Lignos, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 

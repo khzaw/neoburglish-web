@@ -8,8 +8,8 @@ const MAC = /Mac|iP/.test(navigator.platform);
 /** Words less likely than this to be right are underlined. */
 const UNSURE = 0.6;
 const CHOICES = 7;
-/** Words to leave in English from the start: read as Burmese, they come out crude. */
-const ENGLISH = "email light live page stream";
+/** In what it has learned, stands for any word left in English. */
+const IN_ENGLISH = "en";
 
 // ---- The engine, in its own thread
 
@@ -76,11 +76,11 @@ const saved = store("localStorage");
 const draft = store("sessionStorage");
 
 /**
- * What it has learned: how often each sound was spelled in each way, the words
- * to leave in English, and the words chosen for some letters. All tabs add to
- * these, so they are read again each time and never kept here.
+ * What it has learned: how often each sound was spelled in each way, and the
+ * words chosen for some letters. All tabs add to these, so they are read again
+ * each time and never kept here.
  */
-const LEARNT = ["person", "kept", "picks"];
+const LEARNT = ["person", "picks"];
 
 // ---- State
 
@@ -173,38 +173,17 @@ function carryOver(old, now) {
   [chosen, visited] = [carry(chosen), carry(visited)];
 }
 
-/**
- * What is settled in a sentence before it is read: the chosen words in it, and
- * the words its writer has kept in English before.
- */
-function settled({ start, end, text }) {
-  const kept = readKept();
-  const picks = shift(chosen.filter((w) => w.start >= start && w.end <= end), -start);
-  const english = [...text.matchAll(/[a-z]+/gi)]
-    .map((found) => ({ start: found.index, end: found.index + found[0].length, text: found[0] }))
-    .filter((w) => kept.has(w.text.toLowerCase()))
-    .filter((w) => picks.every((pick) => pick.end <= w.start || pick.start >= w.end));
-  return [...picks, ...english];
-}
+/** The chosen words in a sentence, which it is read around. */
+const settled = ({ start, end }) => shift(chosen.filter((w) => w.start >= start && w.end <= end), -start);
 
-const readKept = () => new Set((saved.get("kept") || ENGLISH).split(" "));
-
-/** Remembers whether to leave a word in English, here and in later messages. */
-function keep(word, inEnglish) {
-  const kept = readKept();
-  if (inEnglish === kept.has(word)) return;
-  if (inEnglish) kept.add(word);
-  else kept.delete(word);
-  // With nothing saved, the usual ones would be back.
-  saved.set("kept", [...kept].join(" ") || " ");
-  forgotten = null;
-  showForget();
-}
+/** The words as they were typed, "don't" being one. */
+const wordsTyped = (text) => [...text.matchAll(/[a-z]+(?:['’](?:[stmd]|re|ve|ll)(?![a-z\d]))?/gi)]
+  .map(({ 0: word, index: start }) => ({ start, end: start + word.length, text: word, gap: text[start - 1] === " " }));
 
 /** Words chosen before that are kept. Older ones are dropped. */
 const PICKS = 2000;
 
-/** By "<word before>\t<letters>", the word chosen for them there. */
+/** By "<word before>\t<letters>", the word chosen for them there. The latest is last. */
 function readPicks() {
   const lines = saved.get("picks").split("\n").filter(Boolean);
   return new Map(lines.map((line) => {
@@ -217,32 +196,48 @@ function readPicks() {
 function picksFrom({ start: from, text, words: old }, words) {
   const [start, end] = [words[0].start, words.at(-1).end];
   const now = [...old.filter((w) => w.end <= start), ...words, ...old.filter((w) => w.start >= end)];
-  const burmese = (w) => w && letter(text[w.start]) && !latin(w);
+  const isWord = (w) => w && letter(text[w.start]);
+  const after = (w) => (!isWord(w) ? "" : latin(w) ? IN_ENGLISH : w.text);
   // A chosen word right after these has a new word before it.
   const known = (w) => chosen.some((c) => c.start === w.start + from && c.end === w.end + from);
   return now.flatMap((w, i) => {
     const before = now[i - 1];
     const counts = words.includes(w) || (words.includes(before) && known(w));
-    if (!counts || !burmese(w)) return [];
+    if (!counts || !isWord(w)) return [];
     const letters = text.slice(w.start, w.end).toLowerCase().replace(/[^a-z]/g, "");
-    return [[`${burmese(before) ? before.text : ""}\t${letters}`, w.text]];
+    return [[`${after(before)}\t${letters}`, latin(w) ? letters : w.text]];
   });
 }
 
-/** Remembers words chosen for some letters, or forgets those without a word. */
+function savePicks(picks) {
+  saved.set("picks", [...picks].slice(-PICKS).map((entry) => entry.join("\t")).join("\n"));
+  // If this fails, so does the next reading, and that starts the engine again.
+  ask("prefer", { picks: saved.get("picks") }).catch(() => {});
+  forgotten = null;
+  showForget();
+}
+
+/** Remembers words chosen for some letters. */
 function pick(changes) {
   if (!changes.length) return;
   const picks = readPicks();
   for (const [key, word] of changes) {
     picks.delete(key);
-    if (word) picks.set(key, word);
+    picks.set(key, word);
   }
-  for (const key of [...picks.keys()].slice(0, -PICKS)) picks.delete(key);
-  saved.set("picks", [...picks].map((entry) => entry.join("\t")).join("\n"));
-  // If this fails, so does the next reading, and that starts the engine again.
-  ask("prefer", { picks: saved.get("picks") }).catch(() => {});
-  forgotten = null;
-  showForget();
+  savePicks(picks);
+}
+
+/** Takes the words chosen for `keys` back to what they were, and leaves what other tabs have added. */
+function unpick(keys, old) {
+  if (!keys.length) return;
+  const picks = new Map(old);
+  for (const [key, word] of readPicks()) {
+    if (keys.includes(key) || picks.get(key) === word) continue;
+    picks.delete(key);
+    picks.set(key, word);
+  }
+  savePicks(picks);
 }
 
 const saveDraft = () => draft.set("draft", before && JSON.stringify({ message: before, chosen }));
@@ -415,31 +410,27 @@ async function openChoices(span) {
   }).catch(() => []);
   if (picked !== now || !span.isConnected) return;
 
-  // The whole word as typed, for English in a Burmese message.
-  let [start, end] = [word.start, word.end];
-  while (letter(source[start - 1])) start--;
-  while (letter(source[end])) end++;
-  const asTyped = source.slice(start, end);
-
   choices.replaceChildren();
   const seen = new Set();
-  const add = (option, latin) => {
+  const add = (option) => {
     const label = join(option, (i) => option[i].text).trim();
     if (!label || seen.has(label)) return;
     seen.add(label);
-    const row = make("button", latin ? "row latin" : "row", label);
+    const english = option.every(latin);
+    const row = make("button", english ? "row latin" : "row", label);
     row.type = "button";
     row.role = "option";
-    if (!latin) row.lang = "my";
+    if (!english) row.lang = "my";
     row.ariaSelected = String(label === word.text);
-    row.onclick = () => choose(sentence, option, asTyped.toLowerCase());
+    row.onclick = () => choose(sentence, option);
     choices.append(row);
   };
-  add([word], letter(word.text[0]));
-  if (!asTyped.includes(" ")) add([{ start, end, text: asTyped, gap: false }], true);
+  // The second is always in the other language, so that 2 goes there and back.
+  add([word]);
+  add(wordsTyped(source).filter((w) => w.end > word.start && w.start < word.end));
   for (const reading of readings) {
     const option = shift(reading, from).filter((w) => w.start >= word.start && w.end <= word.end);
-    if (option.length && !letter(option[0].text[0])) add(option, false);
+    if (option.length) add(option);
   }
 
   span.classList.add("picked");
@@ -502,18 +493,14 @@ addEventListener("mousedown", (event) => {
   if (touched && event.target.closest(".word, button")) event.preventDefault();
 });
 
-/**
- * Fixes these words of a sentence, which were typed as `typedAs`. The words
- * around them are read again.
- */
-function choose(sentence, words, typedAs) {
+/** Fixes these words of a sentence. The words around them are read again. */
+function choose(sentence, words) {
   const learnt = on("learning") ? picksFrom(sentence, words) : [];
-  remember(typedAs, undefined, learnt);
+  remember(undefined, learnt.map(([key]) => key));
   const picks = shift(words, sentence.start);
   chosen = chosen
     .filter((old) => picks.every((w) => old.end <= w.start || old.start >= w.end))
     .concat(picks.map(({ start, end, text, gap }) => ({ start, end, text, gap })));
-  if (on("learning")) keep(typedAs, latin(words[0]));
   pick(learnt);
   choices.hidePopover();
   if (!touched) typed.focus({ preventScroll: true });
@@ -681,23 +668,19 @@ let past = []; // what each step changed from
 let future = []; // what was undone
 let joins = null; // {kind, at}: the typing that more of the same is one step with
 
-const snapshot = (word, at = typed.selectionStart, changes = []) => ({
+const snapshot = (at = typed.selectionStart, keys = []) => ({
   message: before,
   chosen,
   at,
-  word,
-  inEnglish: readKept().has(word),
-  picks: changes.map(([key]) => [key, readPicks().get(key)]),
+  keys,
+  picks: keys.length ? readPicks() : null,
 });
 
-/**
- * Call before a change. `word` is one that `keep` may be about to change, and
- * `changes` are for `pick`.
- */
-function remember(word, at, changes) {
+/** Call before a change. `keys` are of the words that `pick` is about to change. */
+function remember(at, keys) {
   turn++;
   endDemo();
-  past = [...past.slice(-499), snapshot(word, at, changes)];
+  past = [...past.slice(-499), snapshot(at, keys)];
   future = [];
   joins = null;
 }
@@ -706,10 +689,9 @@ function step(from, to) {
   const last = from.pop();
   if (!last) return;
   turn++;
-  to.push(snapshot(last.word, undefined, last.picks));
+  to.push(snapshot(undefined, last.keys));
   joins = null;
-  if (last.word) keep(last.word, last.inEnglish);
-  pick(last.picks);
+  unpick(last.keys, last.picks);
   write(last.message, last.chosen);
   typed.setSelectionRange(last.at, last.at);
 }
@@ -746,7 +728,7 @@ typed.addEventListener("input", ({ inputType }) => {
   const at = typed.selectionStart;
   const kind = inputType?.match(/^(insert(?=Text|Comp|Line)|delete(?!By))/)?.[0];
   const newWord = kind === "insert" && /(^|\s)\S$/.test(typed.value.slice(0, at));
-  if (!kind || newWord || joins?.kind !== kind || joins.at !== caret) remember("", caret);
+  if (!kind || newWord || joins?.kind !== kind || joins.at !== caret) remember(caret);
   joins = { kind, at };
   resting = null;
   changed();
@@ -1088,10 +1070,8 @@ showForget();
 
 $("forget").onclick = async () => {
   const back = forgotten;
-  forgotten = back ? null
-    : { person: saved.get("person"), kept: saved.get("kept"), picks: saved.get("picks") };
+  forgotten = back ? null : { person: saved.get("person"), picks: saved.get("picks") };
   saved.set("person", back?.person);
-  saved.set("kept", back?.kept);
   saved.set("picks", back?.picks);
   learned.clear();
   showForget();
@@ -1100,6 +1080,14 @@ $("forget").onclick = async () => {
 };
 
 // ---- Start
+
+// It used to keep a list of the words to leave in English, which began with these.
+const kept = saved.get("kept").split(" ").filter((word) => word && !/^(email|light|live|page|stream)$/.test(word));
+if (kept.length) {
+  const picks = [...kept.map((word) => [`\t${word}`, word]), ...readPicks()];
+  saved.set("picks", [...new Map(picks)].map((entry) => entry.join("\t")).join("\n"));
+}
+saved.set("kept", "");
 
 try {
   const { message, chosen: words } = JSON.parse(draft.get("draft"));

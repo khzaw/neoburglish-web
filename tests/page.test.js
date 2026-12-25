@@ -119,6 +119,67 @@ test("the Burmese follows each edit", async () => {
   expect(await page.locator("#copy").isDisabled()).toBe(true);
 });
 
+// ---- English
+
+test("English words in a message stay in English", async () => {
+  await type("ma net phyan meeting shi tal.");
+  await shows("မနက်ဖြန် meeting ရှိတယ်.");
+  await type(" see you at the office. shop nay tal, don't worry");
+  await shows("မနက်ဖြန် meeting ရှိတယ်. see you at the office. ရှုပ်နေတယ်, don't worry");
+});
+
+/** Opens the choices for the last word and takes the one with this number. */
+async function take(number) {
+  await page.keyboard.press("ArrowDown");
+  await page.locator("#choices:popover-open").waitFor();
+  await page.keyboard.press(String(number));
+}
+
+test("2 takes a word to the other language and back", async () => {
+  await type("shop");
+  await shows("shop");
+  await take(2);
+  await shows("ရှုပ်");
+  await take(2);
+  await shows("shop");
+  // Also if it was typed as two words.
+  await page.locator("#clear").click();
+  await type("phone set");
+  await shows("ဖုန်းဆက်");
+  await take(2);
+  await shows("phone set");
+});
+
+test("a borrowed word is written the same way everywhere, by one choice", async () => {
+  await type("coffee");
+  await until(async () => ["coffee", "ကော်ဖီ"].includes(await page.locator("#result").innerText()), true);
+  if ((await page.locator("#result").innerText()) === "coffee") await take(2);
+  await shows("ကော်ဖီ");
+  await page.locator("#clear").click();
+  await type("thu coffee thauk nay tal");
+  await shows("သူကော်ဖီသောက်နေတယ်");
+  await page.locator("#result .word", { hasText: "ကော်ဖီ" }).click();
+  await page.locator("#choices .latin", { hasText: "coffee" }).click();
+  await shows("သူ coffee သောက်နေတယ်");
+  await page.locator("#clear").click();
+  await type("coffee");
+  await shows("coffee");
+  // Undoing the choice, here with everything after it, brings back the one before.
+  for (let i = 0; i < 9 && (await page.locator("#result").innerText()) !== "သူကော်ဖီသောက်နေတယ်"; i++) {
+    await page.keyboard.press("Control+z");
+    await Bun.sleep(150);
+  }
+  await shows("သူကော်ဖီသောက်နေတယ်");
+});
+
+test("words kept in English by an earlier version stay in English", async () => {
+  await page.evaluate(() => localStorage.setItem("neoburglish.kept", "email light live page stream zaw"));
+  await page.reload();
+  await type("thu zaw lar pi");
+  await shows("သူ zaw လာပြီ");
+  expect(await page.evaluate(() => localStorage.getItem("neoburglish.kept"))).toBe(null);
+});
+
 // ---- The intro
 
 const top = (what, tab = page) => tab.locator(what).evaluate((part) => part.getBoundingClientRect().top);
