@@ -348,23 +348,11 @@ body:not(.loading) #percent { display: none; }
 .row + .row { border-top: 1px solid var(--line); }
 .row:is(button, a, label):hover, .row:focus-visible { outline: 0; background: var(--lit); }
 .row b { color: var(--quiet); font-weight: 500; }
-#menu, #keys { top: 4rem; right: max(var(--edge), env(safe-area-inset-right)); min-width: 15rem; max-height: calc(100dvh - 5rem); }
-#keys { width: 23rem; max-width: calc(100vw - 2 * var(--edge)); padding: .5rem 1rem; outline: 0; }
-#keys dl > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; }
-#keys dd { flex: none; color: var(--quiet); }
-h3 { margin-top: .5rem; padding-top: .875rem; border-top: 1px solid var(--line); color: var(--quiet); font-size: .875rem; font-weight: 500; }
-kbd {
-  display: inline-block;
-  min-width: 1.5rem;
-  padding: 0 .4375rem;
-  border-radius: .375rem;
-  background: var(--lit);
-  color: var(--text);
-  font: .8125rem/1.5rem var(--latin);
-  text-align: center;
-}
-/* Without a keyboard there is nothing to look up. With one, its key still works. */
+#menu { top: 4rem; right: max(var(--edge), env(safe-area-inset-right)); min-width: 15rem; }
+.row b svg { width: auto; height: 1em; margin-inline-start: .125em; vertical-align: -.125em; }
+/* Without a keyboard there is nothing to look up. */
 @media (pointer: coarse) { #shortcuts { display: none; } }
+body:not(.mac) .on-mac, .mac .elsewhere { display: none; }
 #choices { min-width: 9rem; max-width: calc(100vw - 1rem); }
 #choices .row { align-items: baseline; justify-content: start; gap: .75rem; font-size: 1.375rem; line-height: 2.1; }
 #choices .latin { font-size: 1.0625rem; line-height: 2.7; }
@@ -390,6 +378,41 @@ kbd {
   border: solid var(--text);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+
+/* The keys, set as the writing is: small letters, and what they stand for large
+   under them. It takes the whole page, and goes as fast as it came. */
+#keys {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 1.5rem var(--edge);
+  border: 0;
+  outline: 0;
+  background: var(--ground);
+  color: var(--text);
+  cursor: default;
+  user-select: none;
+  opacity: 0;
+  transition: opacity .12s, display .12s allow-discrete, overlay .12s allow-discrete;
+}
+#keys:popover-open { display: grid; align-content: safe center; gap: clamp(2rem, 15vh, 9rem) 1.5rem; opacity: 1; transition-duration: .2s; }
+@starting-style { #keys:popover-open { opacity: 0; } }
+#keys dl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: inherit; }
+#keys dl > div { display: grid; align-content: end; gap: clamp(.375rem, 2vh, 1.125rem); }
+#keys dt { color: color-mix(in srgb, var(--text) 62%, var(--ground)); font-size: clamp(.875rem, 1.35vw, 1.25rem); line-height: 1.3; text-wrap: balance; }
+kbd { display: flex; align-items: center; gap: .28em; font: 400 clamp(1.75rem, min(4.7vw, 11vh), 5rem)/1 var(--latin); letter-spacing: -.02em; white-space: nowrap; }
+/* The space that a letter has before it would put it out of line. */
+kbd > span { margin-inline-start: -.06em; }
+kbd svg { flex: none; width: auto; height: 1em; overflow: visible; }
+@media (max-width: 52rem) {
+  #keys:popover-open { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.75rem, 4.5vh, 3rem) 1rem; }
+  #keys dl { grid-template: repeat(5, 1fr) / none; }
+  kbd { font-size: clamp(1.5rem, min(9vw, 6.5vh), 3.5rem); }
 }
 
 [role=switch] {

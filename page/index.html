@@ -77,29 +77,36 @@
   <label class="row">Burmese digits <input type="checkbox" role="switch" id="digits"></label>
   <label class="row">Learn my spelling <input type="checkbox" role="switch" id="learning"></label>
   <button type="button" class="row" id="forget">Forget my spelling</button>
-  <button type="button" class="row" id="shortcuts" aria-keyshortcuts="Control+/ Meta+/">Keyboard shortcuts <b data-mac="⌘ /">Ctrl+/</b></button>
+  <button type="button" class="row" id="shortcuts">Shortcuts <b>Hold <svg viewBox="1.95 0 16.1 20" class="line on-mac" role="img" aria-label="Command"><use href="#command"/></svg><span class="elsewhere">Ctrl</span></b></button>
   <a class="row" href="https://github.com/khzaw/neoburglish-web">Source</a>
   <a class="row" href="licences.txt">Licences</a>
 </div>
 
-<div id="keys" class="list" popover role="dialog" aria-label="Keyboard shortcuts" tabindex="-1">
+<div id="keys" popover="manual" role="dialog" aria-label="Shortcuts" tabindex="-1">
   <dl>
-    <div><dt>Copy the Burmese</dt><dd><kbd data-mac="⌘">Ctrl</kbd> <kbd data-mac="Return">Enter</kbd></dd></div>
-    <div><dt>Change the word just typed</dt><dd><kbd aria-label="Down">↓</kbd></dd></div>
-    <div><dt>Change the word at the cursor</dt><dd><kbd data-mac="Option">Alt</kbd> <kbd aria-label="Down">↓</kbd></dd></div>
-    <div><dt>Next underlined word</dt><dd><kbd>Tab</kbd></dd></div>
-    <div><dt>Previous underlined word</dt><dd><kbd>Shift</kbd> <kbd>Tab</kbd></dd></div>
-    <div><dt>Undo</dt><dd><kbd data-mac="⌘">Ctrl</kbd> <kbd>Z</kbd></dd></div>
-    <div><dt>Redo</dt><dd><kbd data-mac="⌘">Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></dd></div>
-    <div><dt>Exit Zen</dt><dd><kbd>Esc</kbd></dd></div>
-    <div><dt>Show or hide this list</dt><dd><kbd data-mac="⌘">Ctrl</kbd> <kbd>/</kbd></dd></div>
+    <div><dt>Copy</dt><dd><kbd><svg viewBox="1.95 0 16.1 20" class="line on-mac" role="img" aria-label="Command"><use href="#command"/></svg><span class="elsewhere">Ctrl</span><svg viewBox="2.2 0 15.6 20" class="line" role="img" aria-label="Return"><use href="#return"/></svg></kbd></dd></div>
+    <div><dt>Undo</dt><dd><kbd><svg viewBox="1.95 0 16.1 20" class="line on-mac" role="img" aria-label="Command"><use href="#command"/></svg><span class="elsewhere">Ctrl</span><span>Z</span></kbd></dd></div>
+    <div><dt>Redo</dt><dd><kbd><svg viewBox="2.2 0 15.6 20" class="line on-mac" role="img" aria-label="Shift"><use href="#shift"/></svg><svg viewBox="1.95 0 16.1 20" class="line on-mac" role="img" aria-label="Command"><use href="#command"/></svg><span class="elsewhere">Ctrl</span><span class="on-mac">Z</span><span class="elsewhere">Y</span></kbd></dd></div>
+    <div><dt>Next underlined word</dt><dd><kbd><svg viewBox="1.7 0 16.6 20" class="line" role="img" aria-label="Tab"><use href="#tab"/></svg></kbd></dd></div>
+    <div><dt>Previous underlined word</dt><dd><kbd><svg viewBox="2.2 0 15.6 20" class="line" role="img" aria-label="Shift"><use href="#shift"/></svg><svg viewBox="1.7 0 16.6 20" class="line" role="img" aria-label="Tab"><use href="#tab"/></svg></kbd></dd></div>
   </dl>
-  <h3 id="in-choices">In the choices for a word</h3>
-  <dl aria-labelledby="in-choices">
-    <div><dt>Take a choice</dt><dd><kbd>1</kbd> to <kbd>9</kbd></dd></div>
-    <div><dt>Go to the word next to it</dt><dd><kbd aria-label="Left">←</kbd> <kbd aria-label="Right">→</kbd></dd></div>
-    <div><dt>Back to typing</dt><dd><kbd>Esc</kbd></dd></div>
+  <dl>
+    <div><dt>Change the last word</dt><dd><kbd><svg viewBox="3.7 0 12.6 20" class="line" role="img" aria-label="Down"><use href="#down"/></svg></kbd></dd></div>
+    <div><dt>Change at the cursor</dt><dd><kbd><svg viewBox="1.7 0 16.6 20" class="line on-mac" role="img" aria-label="Option"><use href="#option"/></svg><span class="elsewhere">Alt</span><svg viewBox="3.7 0 12.6 20" class="line" role="img" aria-label="Down"><use href="#down"/></svg></kbd></dd></div>
+    <div><dt>Pick a choice</dt><dd><kbd><span>1–9</span></kbd></dd></div>
+    <div><dt>Word before or after</dt><dd><kbd><svg viewBox="2.45 0 15.1 20" class="line" role="img" aria-label="Left"><use href="#left"/></svg><svg viewBox="2.45 0 15.1 20" class="line" role="img" aria-label="Right"><use href="#right"/></svg></kbd></dd></div>
+    <div><dt>Go back</dt><dd><kbd><span>Esc</span></kbd></dd></div>
   </dl>
 </div>
+<svg hidden>
+  <path id="command" d="M7.25 7.25h5.5v5.5h-5.5zM7.25 7.25H5A2.25 2.25 0 1 1 7.25 5zM12.75 7.25V5A2.25 2.25 0 1 1 15 7.25zM12.75 12.75H15A2.25 2.25 0 1 1 12.75 15zM7.25 12.75V15A2.25 2.25 0 1 1 5 12.75z"/>
+  <path id="option" d="M2.5 4.25h4.25l6.5 11.5h4.25M12 4.25h5.5"/>
+  <path id="shift" d="M10 3.25l7 7h-3.75v6.25h-6.5v-6.25H3z"/>
+  <path id="tab" d="M2.5 10h11.75M9.75 5.5l4.5 4.5-4.5 4.5M17.5 4.25v11.5"/>
+  <path id="return" d="M17 4.25v5a2.5 2.5 0 0 1-2.5 2.5H3M7.5 7.25L3 11.75l4.5 4.5"/>
+  <path id="down" d="M10 3.25v13.5M4.5 11.25l5.5 5.5 5.5-5.5"/>
+  <path id="left" d="M16.75 10H3.25M8.75 4.5L3.25 10l5.5 5.5"/>
+  <path id="right" d="M3.25 10h13.5M11.25 4.5l5.5 5.5-5.5 5.5"/>
+</svg>
 </body>
 </html>

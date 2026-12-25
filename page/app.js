@@ -453,9 +453,6 @@ async function openChoices(span) {
   $("hint").classList.add("seen");
 }
 
-/** Closes the dropdown that is open, if any. Opening one closes the others. */
-const closeList = () => document.querySelector(":popover-open")?.hidePopover();
-
 /** Puts the dropdown under its word, or above it if there's no room. */
 function place() {
   if (!picked) return;
@@ -637,27 +634,46 @@ choices.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
-// ---- The list of the keys
+// ---- A look at all the keys, for as long as ⌘ or Ctrl is held
 
-if (MAC) for (const key of document.querySelectorAll("[data-mac]")) key.textContent = key.dataset.mac;
+document.body.classList.toggle("mac", MAC);
+const keys = $("keys");
+let held;
+
+function look(on) {
+  clearTimeout(held);
+  if (on === keys.matches(":popover-open")) return;
+  if (document.activeElement === keys) typed.focus({ preventScroll: true });
+  keys.togglePopover(on);
+}
 
 addEventListener("keydown", (event) => {
-  const { key, code, ctrlKey, metaKey, altKey, repeat, isComposing } = event;
-  if (!(ctrlKey || metaKey) || altKey || isComposing) return;
-  // Some keyboards have / on another key, with Shift. If one has no Latin letters, the place of the key counts.
-  if (key !== "/" && key !== "?" && !(code === "Slash" && key > "~")) return;
-  event.preventDefault();
-  if (repeat) return;
-  if ($("keys").matches(":popover-open")) return closeList();
-  // The keys work while the list is open, and most of them do so from the field.
-  typed.focus({ preventScroll: true });
-  $("keys").showPopover();
+  const { key, altKey, shiftKey, repeat } = event;
+  if (key === (MAC ? "Meta" : "Control")) {
+    // An iPad shows its own.
+    if (repeat || altKey || shiftKey || matchMedia("(pointer: coarse)").matches) return;
+    clearTimeout(held);
+    held = setTimeout(look, 400, true);
+    return;
+  }
+  // These can be on the way to one of the keys shown.
+  if (["Shift", "Alt"].includes(key)) return clearTimeout(held);
+  if (key === "Escape" && keys.matches(":popover-open")) event.preventDefault();
+  look(false);
+}, true);
+addEventListener("keyup", ({ key }) => {
+  if (key === (MAC ? "Meta" : "Control")) look(false);
 });
+addEventListener("blur", () => look(false));
+for (const type of ["pointerdown", "wheel"]) addEventListener(type, () => clearTimeout(held), { passive: true });
+
+// From the menu it stays until the next key or click.
 $("shortcuts").onclick = () => {
-  closeList();
-  $("keys").showPopover();
-  $("keys").focus();
+  $("menu").hidePopover();
+  look(true);
+  keys.focus();
 };
+keys.onclick = () => look(false);
 
 // ---- Undo. The browser's own knows only typing, so the page has one for everything.
 
@@ -753,7 +769,7 @@ function changed() {
   sample.textContent = message ? `${message} ` : SAMPLE[0];
   sample.style.visibility = message ? "hidden" : "";
   $("undo").hidden = !past.length;
-  closeList();
+  if (choices.matches(":popover-open")) choices.hidePopover();
   follow();
   if (empty) {
     shown = [];
@@ -862,7 +878,7 @@ function setZen(on, duration = STILL ? 0 : 560) {
   if (on === zen) return;
   zen = on;
   endDemo();
-  closeList();
+  if (choices.matches(":popover-open")) choices.hidePopover();
   $("zen").ariaLabel = on ? "Exit Zen" : "Zen";
   $("zen").querySelector("span").textContent = on ? "Exit" : "Zen";
   for (const bar of document.querySelectorAll("[data-zen]")) {
@@ -1017,7 +1033,7 @@ addEventListener("keydown", (event) => {
   event.preventDefault();
   if (event.repeat) return;
   // This can take the focus back to the field.
-  closeList();
+  if (choices.matches(":popover-open")) choices.hidePopover();
   if (!all) copy();
   else if (document.activeElement === typed) typed.select();
   else getSelection().selectAllChildren(result);

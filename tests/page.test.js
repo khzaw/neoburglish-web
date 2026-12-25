@@ -226,44 +226,51 @@ test("undo takes back a correction, and what it taught", async () => {
   await shows("နေကောင်းလား", later);
 });
 
-// ---- The list of the keys
+// ---- A look at the keys
 
-const listed = () => page.locator("#keys").isVisible();
+const showsKeys = () => page.locator("#keys").evaluate((keys) => keys.matches(":popover-open"));
 
-test("a key shows the shortcuts, and they work while it does", async () => {
+test("holding Ctrl or ⌘ shows the keys until it is let go", async () => {
   await typeAhead();
-  await page.keyboard.press("Control+/");
-  expect(await listed()).toBe(true);
-  await page.keyboard.press("Control+/");
-  expect(await listed()).toBe(false);
-
-  await page.keyboard.press("Control+/");
+  await page.keyboard.down("ControlOrMeta");
+  await until(showsKeys, true);
+  await page.keyboard.up("ControlOrMeta");
+  expect(await showsKeys()).toBe(false);
   await type(".");
   await typedIs("nay kaung lar.");
-  expect(await listed()).toBe(false);
 
-  await page.keyboard.press("Control+/");
-  await page.keyboard.press("ArrowDown");
-  await until(() => page.locator("#choices").isVisible(), true);
-  expect(await listed()).toBe(false);
-
-  // From the choices it goes back to the field.
-  await page.keyboard.press("Control+/");
-  expect(await page.locator("#choices").isVisible()).toBe(false);
-  await page.keyboard.press("Control+Enter");
+  // One of them can follow right away.
+  await page.keyboard.down("ControlOrMeta");
+  await until(showsKeys, true);
+  await page.keyboard.press("Enter");
+  expect(await showsKeys()).toBe(false);
+  await page.keyboard.up("ControlOrMeta");
   await until(clipboard, "နေကောင်းလား.");
-  expect(await listed()).toBe(false);
 });
 
-test("the menu shows the shortcuts, and Escape closes only them", async () => {
+test("a shortcut in passing doesn't show the keys", async () => {
+  await type("nay kaung lar");
+  await page.keyboard.press("ControlOrMeta");
+  await page.keyboard.down("ControlOrMeta");
+  await page.keyboard.press("z");
+  await Bun.sleep(600);
+  expect(await showsKeys()).toBe(false);
+  await page.keyboard.up("ControlOrMeta");
+  await typedIs("nay kaung ");
+});
+
+test("the menu shows the keys until the next key", async () => {
   await page.locator("#zen").click();
   await page.locator("#more").click();
   await page.locator("#shortcuts").click();
-  expect(await listed()).toBe(true);
+  expect(await showsKeys()).toBe(true);
   expect(await page.locator("#menu").isVisible()).toBe(false);
   await page.keyboard.press("Escape");
-  await until(listed, false);
+  expect(await showsKeys()).toBe(false);
+  // That was all it did, and the next one goes to the field.
   expect(await page.locator("body").evaluate((body) => body.classList.contains("zen"))).toBe(true);
+  await page.keyboard.press("n");
+  await typedIs("n");
 });
 
 // ---- Copying

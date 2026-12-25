@@ -15,7 +15,7 @@ It all works from the keyboard too:
 | Left, Right | Goes to the choices for the word next to it |
 | Tab, Shift+Tab | Goes to the next or the previous underlined word, which are those it isn't sure of |
 | Ctrl+Enter or ⌘ Return | Copies the Burmese |
-| Ctrl+/ or ⌘ / | Shows all the keys, or hides them. "Keyboard shortcuts" in the menu does too. |
+| Ctrl or ⌘, held down | Shows the shortcuts until you let go |
 
 Selecting all and copying takes the Burmese too, not the letters typed for it.
 
