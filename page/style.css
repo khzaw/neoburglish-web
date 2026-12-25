@@ -348,7 +348,23 @@ body:not(.loading) #percent { display: none; }
 .row + .row { border-top: 1px solid var(--line); }
 .row:is(button, a, label):hover, .row:focus-visible { outline: 0; background: var(--lit); }
 .row b { color: var(--quiet); font-weight: 500; }
-#menu { top: 4rem; right: max(var(--edge), env(safe-area-inset-right)); min-width: 15rem; }
+#menu, #keys { top: 4rem; right: max(var(--edge), env(safe-area-inset-right)); min-width: 15rem; max-height: calc(100dvh - 5rem); }
+#keys { width: 23rem; max-width: calc(100vw - 2 * var(--edge)); padding: .5rem 1rem; outline: 0; }
+#keys dl > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; }
+#keys dd { flex: none; color: var(--quiet); }
+h3 { margin-top: .5rem; padding-top: .875rem; border-top: 1px solid var(--line); color: var(--quiet); font-size: .875rem; font-weight: 500; }
+kbd {
+  display: inline-block;
+  min-width: 1.5rem;
+  padding: 0 .4375rem;
+  border-radius: .375rem;
+  background: var(--lit);
+  color: var(--text);
+  font: .8125rem/1.5rem var(--latin);
+  text-align: center;
+}
+/* Without a keyboard there is nothing to look up. With one, its key still works. */
+@media (pointer: coarse) { #shortcuts { display: none; } }
 #choices { min-width: 9rem; max-width: calc(100vw - 1rem); }
 #choices .row { align-items: baseline; justify-content: start; gap: .75rem; font-size: 1.375rem; line-height: 2.1; }
 #choices .latin { font-size: 1.0625rem; line-height: 2.7; }

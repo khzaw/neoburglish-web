@@ -226,6 +226,46 @@ test("undo takes back a correction, and what it taught", async () => {
   await shows("နေကောင်းလား", later);
 });
 
+// ---- The list of the keys
+
+const listed = () => page.locator("#keys").isVisible();
+
+test("a key shows the shortcuts, and they work while it does", async () => {
+  await typeAhead();
+  await page.keyboard.press("Control+/");
+  expect(await listed()).toBe(true);
+  await page.keyboard.press("Control+/");
+  expect(await listed()).toBe(false);
+
+  await page.keyboard.press("Control+/");
+  await type(".");
+  await typedIs("nay kaung lar.");
+  expect(await listed()).toBe(false);
+
+  await page.keyboard.press("Control+/");
+  await page.keyboard.press("ArrowDown");
+  await until(() => page.locator("#choices").isVisible(), true);
+  expect(await listed()).toBe(false);
+
+  // From the choices it goes back to the field.
+  await page.keyboard.press("Control+/");
+  expect(await page.locator("#choices").isVisible()).toBe(false);
+  await page.keyboard.press("Control+Enter");
+  await until(clipboard, "နေကောင်းလား.");
+  expect(await listed()).toBe(false);
+});
+
+test("the menu shows the shortcuts, and Escape closes only them", async () => {
+  await page.locator("#zen").click();
+  await page.locator("#more").click();
+  await page.locator("#shortcuts").click();
+  expect(await listed()).toBe(true);
+  expect(await page.locator("#menu").isVisible()).toBe(false);
+  await page.keyboard.press("Escape");
+  await until(listed, false);
+  expect(await page.locator("body").evaluate((body) => body.classList.contains("zen"))).toBe(true);
+});
+
 // ---- Copying
 
 test("the button copies the Burmese, with corrections", async () => {

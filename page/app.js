@@ -3,6 +3,7 @@ const [typed, result, written, choices, sample] = ["typed", "result", "written",
 const main = document.querySelector("main");
 
 const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MAC = /Mac|iP/.test(navigator.platform);
 
 /** Words less likely than this to be right are underlined. */
 const UNSURE = 0.6;
@@ -452,6 +453,9 @@ async function openChoices(span) {
   $("hint").classList.add("seen");
 }
 
+/** Closes the dropdown that is open, if any. Opening one closes the others. */
+const closeList = () => document.querySelector(":popover-open")?.hidePopover();
+
 /** Puts the dropdown under its word, or above it if there's no room. */
 function place() {
   if (!picked) return;
@@ -633,6 +637,28 @@ choices.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
+// ---- The list of the keys
+
+if (MAC) for (const key of document.querySelectorAll("[data-mac]")) key.textContent = key.dataset.mac;
+
+addEventListener("keydown", (event) => {
+  const { key, code, ctrlKey, metaKey, altKey, repeat, isComposing } = event;
+  if (!(ctrlKey || metaKey) || altKey || isComposing) return;
+  // Some keyboards have / on another key, with Shift. If one has no Latin letters, the place of the key counts.
+  if (key !== "/" && key !== "?" && !(code === "Slash" && key > "~")) return;
+  event.preventDefault();
+  if (repeat) return;
+  if ($("keys").matches(":popover-open")) return closeList();
+  // The keys work while the list is open, and most of them do so from the field.
+  typed.focus({ preventScroll: true });
+  $("keys").showPopover();
+});
+$("shortcuts").onclick = () => {
+  closeList();
+  $("keys").showPopover();
+  $("keys").focus();
+};
+
 // ---- Undo. The browser's own knows only typing, so the page has one for everything.
 
 let past = []; // what each step changed from
@@ -727,7 +753,7 @@ function changed() {
   sample.textContent = message ? `${message} ` : SAMPLE[0];
   sample.style.visibility = message ? "hidden" : "";
   $("undo").hidden = !past.length;
-  if (choices.matches(":popover-open")) choices.hidePopover();
+  closeList();
   follow();
   if (empty) {
     shown = [];
@@ -836,7 +862,7 @@ function setZen(on, duration = STILL ? 0 : 560) {
   if (on === zen) return;
   zen = on;
   endDemo();
-  if (choices.matches(":popover-open")) choices.hidePopover();
+  closeList();
   $("zen").ariaLabel = on ? "Exit Zen" : "Zen";
   $("zen").querySelector("span").textContent = on ? "Exit" : "Zen";
   for (const bar of document.querySelectorAll("[data-zen]")) {
@@ -952,7 +978,7 @@ async function copy() {
   copied();
 }
 $("copy").onclick = copy;
-$("copy").title = /Mac|iP/.test(navigator.platform) ? "⌘ Return" : "Ctrl+Enter";
+$("copy").title = MAC ? "⌘ Return" : "Ctrl+Enter";
 
 let copiedAt;
 function copied() {
@@ -991,7 +1017,7 @@ addEventListener("keydown", (event) => {
   event.preventDefault();
   if (event.repeat) return;
   // This can take the focus back to the field.
-  if (choices.matches(":popover-open")) choices.hidePopover();
+  closeList();
   if (!all) copy();
   else if (document.activeElement === typed) typed.select();
   else getSelection().selectAllChildren(result);
