@@ -48,11 +48,25 @@ Browsers keep the files for use offline. After a new build, the first reload
 fetches what changed and the second one shows it.
 
 `docker build -t neoburglish .` puts the page in a container that serves it on
-port 8080. Every push to `master` publishes one as `ghcr.io/khzaw/neoburglish`.
+port 8080. Every push to `master` that passes the tests publishes one as
+`ghcr.io/khzaw/neoburglish`.
 
 Chat apps show a picture with a link to the page if they know its full address.
 Give it to the build as `SITE=https://example.com bun run build`. For the published
 container, set it as a variable named `SITE` in the repository's Actions settings.
+
+## Test
+
+The page's tests use what is in `dist` in a browser, so build first:
+
+```sh
+bun install
+bunx playwright install chromium
+bun run build
+bun test
+```
+
+`cargo test` tests the bridge to the engine, and in `engine` it tests the engine.
 
 ## Files
 
@@ -64,6 +78,7 @@ container, set it as a variable named `SITE` in the repository's Actions setting
 | `page/sw.js` | Keeps the files for use offline |
 | `src/lib.rs` | Lets JavaScript call the engine |
 | `build.js` | Builds the page into `dist` |
+| `tests/page.test.js` | Tests the built page in a browser |
 | `engine` | The engine, as a submodule at a fixed version |
 | `Dockerfile`, `sws.toml` | The container and its web server settings |
 

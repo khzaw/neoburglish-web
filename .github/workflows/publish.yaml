@@ -3,6 +3,7 @@ name: Publish
 on:
   push:
     branches: [master]
+  pull_request:
   workflow_dispatch:
 
 env:
@@ -10,11 +11,48 @@ env:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  build-and-push:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.x
+
+      - name: Test the bridge to the engine
+        run: cargo test --locked
+
+      - name: Test the engine
+        run: cargo test --locked
+        working-directory: engine
+
+      - name: Build the page
+        run: |
+          rustup target add wasm32-unknown-unknown
+          bun run build
+
+      - name: Test the page
+        run: |
+          bun install --frozen-lockfile
+          bunx playwright install --with-deps --only-shell chromium
+          bun test
+
+  build-and-push:
+    needs: test
+    # A pull request is only tested.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4

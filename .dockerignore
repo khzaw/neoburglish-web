@@ -2,6 +2,7 @@
 .github
 target
 dist
+node_modules
 engine/.git
 engine/target
 engine/data/raw
