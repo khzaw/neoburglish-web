@@ -808,7 +808,7 @@ for (const example of document.querySelectorAll(".try")) {
 let zen = false;
 let tall = false;
 let moves = [];
-const parts = [...document.querySelectorAll("header > *, main > :not(hr)")];
+const parts = [...document.querySelectorAll("header > *, #intro > *, main > :not(hr)")];
 
 function sheetTop() {
   const { top, transform } = getComputedStyle(main, "::before");
@@ -820,10 +820,12 @@ const places = () => parts.map((part) => {
   const box = part.getBoundingClientRect();
   const text = part.querySelector("#sample, #result") ?? part;
   const { left, top } = text.getBoundingClientRect();
-  const size = parseFloat(getComputedStyle(text).fontSize);
+  const { color, fontSize } = getComputedStyle(text);
+  const size = parseFloat(fontSize);
   return {
     left,
     top,
+    color,
     size: size * box.width / part.offsetWidth,
     origin: `${left - box.left}px ${top - box.top}px`,
     whole: box.width > 0 && (text === part || text.offsetHeight < 2.5 * size),
@@ -869,7 +871,7 @@ function moveSheet(duration, change) {
   const { classList } = document.body;
   letGo();
   change();
-  $("intro").inert = zen || tall;
+  document.querySelector("#intro p").inert = zen || tall;
   classList.add("moving");
   follow();
 
@@ -885,6 +887,7 @@ function moveSheet(duration, change) {
       if (was.size !== now.size && !(was.whole && now.whole)) return move(parts[i], { opacity: 0, transform: slide });
       parts[i].style.transformOrigin = now.origin;
       return move(parts[i], {
+        ...(was.color !== now.color && { color: was.color }),
         transform: `translate(${was.left - now.left}px, ${was.top - now.top}px) scale(${was.size / now.size})`,
       });
     }),

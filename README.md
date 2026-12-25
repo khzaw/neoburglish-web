@@ -23,8 +23,8 @@ Each word you change teaches it: the next time you type those letters after the
 same word, your choice comes first. It keeps those words on your device, and
 "Forget my spelling" in the menu removes them.
 
-At the first letter the writing takes over the space of the intro. Once you have
-copied something, the page opens that way.
+At the first letter the writing takes over the space of the intro, and its heading
+goes up next to the name. Once you have copied something, the page opens that way.
 
 Zen gives the whole page to the writing, with the Burmese beside it on wide
 screens. Turn it on with its button, and the page opens that way next time.

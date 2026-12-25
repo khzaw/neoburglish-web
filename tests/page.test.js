@@ -119,6 +119,54 @@ test("the Burmese follows each edit", async () => {
   expect(await page.locator("#copy").isDisabled()).toBe(true);
 });
 
+// ---- The intro
+
+const top = (what, tab = page) => tab.locator(what).evaluate((part) => part.getBoundingClientRect().top);
+/** The writing starts right under the bar once it has the room of the intro. */
+const BAR = 64;
+
+test("the first letter makes room for the writing, and then nothing moves", async () => {
+  expect(await top("main")).toBeGreaterThan(BAR);
+  await type("n");
+  expect(await top("main")).toBe(BAR);
+  // The heading is in the bar now, next to the name.
+  await until(async () => (await top("h2")) < (await top("h1")) + 10, true);
+  await until(() => page.locator("body").evaluate((body) => body.classList.contains("moving")), false);
+  const place = await top("#result");
+  for (const letter of "ay kaung lar") {
+    await type(letter);
+    expect(await top("#result")).toBe(place);
+  }
+  await page.locator("#clear").click();
+  expect(await top("main")).toBe(BAR);
+});
+
+test("the intro is there until something was copied", async () => {
+  await type("nay kaung lar");
+  await shows("နေကောင်းလား");
+  let later = await open();
+  expect(await top("main", later)).toBeGreaterThan(BAR);
+  await later.close();
+  await page.locator("#copy").click();
+  await until(() => page.locator("#copy").innerText(), "Copied");
+  later = await open();
+  expect(await top("main", later)).toBe(BAR);
+});
+
+test("the heading stays on one line and in the page", async () => {
+  for (const width of [320, 390, 600, 831, 832, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [lines, over] = await page.locator("h2").evaluate((h2) => {
+      const text = document.createRange();
+      text.selectNodeContents(h2);
+      const { right } = text.getBoundingClientRect();
+      return [text.getClientRects().length, right - document.body.clientWidth];
+    });
+    expect([width, lines]).toEqual([width, 1]);
+    expect(over).toBeLessThan(0);
+  }
+});
+
 // ---- Correcting a word
 
 test("a choice replaces its word and leaves the rest", async () => {
@@ -196,10 +244,10 @@ test("selecting all and copying takes the Burmese, and a part takes the letters"
   await type("nay kaung lar");
   await shows("နေကောင်းလား");
   await page.locator("#typed").selectText();
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   await until(clipboard, "နေကောင်းလား");
   await page.locator("#typed").evaluate((field) => field.setSelectionRange(0, 3));
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   await until(clipboard, "nay");
 });
 

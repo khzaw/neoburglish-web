@@ -98,10 +98,10 @@ svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 #share { background: var(--lit); color: var(--text); }
 .empty #clear { display: none; }
 
-/* What the page does */
-#intro { display: grid; gap: .875rem 1.5rem; padding: .625rem var(--edge) 1.875rem; }
-h2 { font-size: min(10.4vw, 2.625rem); font-weight: 500; line-height: 1.02; letter-spacing: -.028em; margin-inline-start: -.03em; }
-#intro p { max-width: 21em; color: color-mix(in srgb, var(--text) 62%, var(--around)); font-size: 1rem; line-height: 1.5; }
+/* What the page does, in one line that a phone is just wide enough for */
+#intro { --soft: color-mix(in srgb, var(--text) 62%, var(--around)); display: grid; gap: .5rem 2rem; padding: .25rem var(--edge) 1.5rem; }
+h2 { font-size: min(5.9vw, 2.25rem); font-weight: 500; line-height: 1.2; letter-spacing: -.02em; margin-inline-start: -.03em; }
+#intro p { color: var(--soft); line-height: 1.6; }
 .try {
   position: relative;
   color: var(--text);
@@ -112,10 +112,11 @@ h2 { font-size: min(10.4vw, 2.625rem); font-weight: 500; line-height: 1.02; lett
 /* Room for a thumb. */
 .try::after { content: ""; position: absolute; inset: -.375rem 0; }
 
-@media (min-width: 37.5rem) {
-  #intro { grid-template-columns: auto minmax(0, auto); align-items: last baseline; justify-content: space-between; padding-bottom: 2.375rem; }
-  #intro p { max-width: 14em; font-size: clamp(1rem, .75rem + .6vw, 1.3125rem); }
-  h2 { font-size: clamp(2.4375rem, min(6.4vw, 11vh), 5.5rem); }
+@media (max-width: 22rem) { #intro br { display: none; } }
+@media (min-width: 52rem) {
+  #intro { grid-template-columns: auto auto; align-items: last baseline; justify-content: space-between; padding-bottom: 1.75rem; }
+  #intro p { grid-column: 2; font-size: clamp(.9375rem, 1.2vw, 1.0625rem); }
+  h2 { font-size: clamp(1.5rem, 3.4vw, 3.25rem); white-space: nowrap; }
 }
 
 /* The sheet, with what is typed and the Burmese under it */
@@ -232,8 +233,12 @@ body:not(.loading) #percent { display: none; }
 .typing .sentence:last-child .word:last-child { box-shadow: none; }
 .word.picked { border-radius: .15em; background: var(--text); color: var(--ground); box-shadow: none; }
 
-/* The writing gets the room of the intro, which stays behind the sheet. */
+/* The writing gets the room of the intro, which stays behind the sheet. If the
+   bar has room, the heading goes up there, on the line of the name. */
 .tall #intro { position: absolute; top: 4rem; left: 0; right: 0; }
+@media (min-width: 37.5rem) {
+  .tall h2 { position: absolute; top: calc(-2rem - .6em); left: calc(var(--edge) + 6.875rem); color: var(--soft); font-size: 1rem; }
+}
 
 /* Zen: only the writing, over the whole page. */
 .zen > :not(#intro) {
