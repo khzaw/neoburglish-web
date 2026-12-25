@@ -100,7 +100,7 @@ svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 
 /* What the page does, in one line that a phone is just wide enough for */
 #intro { --soft: color-mix(in srgb, var(--text) 62%, var(--around)); display: grid; gap: .5rem 2rem; padding: .25rem var(--edge) 1.5rem; }
-h2 { font-size: min(5.9vw, 2.25rem); font-weight: 500; line-height: 1.2; letter-spacing: -.02em; margin-inline-start: -.03em; }
+h2 { font-size: min(5.6vw, 2.25rem); font-weight: 500; line-height: 1.2; letter-spacing: -.02em; margin-inline-start: -.03em; }
 #intro p { color: var(--soft); line-height: 1.6; }
 .try {
   position: relative;

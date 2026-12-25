@@ -154,6 +154,7 @@ test("the intro is there until something was copied", async () => {
 });
 
 test("the heading stays on one line and in the page", async () => {
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
   for (const width of [320, 390, 600, 831, 832, 1280, 1920]) {
     await page.setViewportSize({ width, height: 800 });
     const [lines, over] = await page.locator("h2").evaluate((h2) => {
