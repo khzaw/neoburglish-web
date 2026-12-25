@@ -17,7 +17,8 @@ It all works from the keyboard too:
 | Ctrl+Enter or ⌘ Return | Copies the Burmese |
 | Ctrl or ⌘, held down | Shows the shortcuts until you let go |
 
-Selecting all and copying takes the Burmese too, not the letters typed for it.
+Ctrl+A or ⌘A selects the Burmese, not the letters typed for it, and typing then
+replaces it all. A drag from anywhere on the page selects the Burmese too.
 
 Each word you change teaches it: the next time you type those letters after the
 same word, your choice comes first. A borrowed word such as `photo` means the same

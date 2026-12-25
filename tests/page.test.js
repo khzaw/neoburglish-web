@@ -349,7 +349,110 @@ test("Ctrl+Enter copies all that was typed, also right after typing", async () =
   await until(clipboard, "နေကောင်းလား");
 });
 
-test("selecting all and copying takes the Burmese, and a part takes the letters", async () => {
+/** What is selected of the Burmese, and null if anything else is. */
+const selected = () => page.evaluate(() => {
+  const selection = getSelection();
+  const { startContainer, endContainer } = selection.rangeCount ? selection.getRangeAt(0) : {};
+  const all = document.querySelector("#result");
+  return all.contains(startContainer) && all.contains(endContainer) ? String(selection) : null;
+});
+
+test("Ctrl+A or ⌘A selects the Burmese, and typing replaces it all", async () => {
+  await type("nay kaung lar");
+  await shows("နေကောင်းလား");
+  await page.keyboard.press("ControlOrMeta+a");
+  expect(await selected()).toBe("နေကောင်းလား");
+  await page.keyboard.press("ControlOrMeta+c");
+  await until(clipboard, "နေကောင်းလား");
+  // An arrow goes to the end, to write on.
+  await page.keyboard.press("ArrowRight");
+  await type(".");
+  await typedIs("nay kaung lar.");
+  await shows("နေကောင်းလား.");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("mingalarpar");
+  await typedIs("mingalarpar");
+  await shows("မင်္ဂလာပါ");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await typedIs("");
+});
+
+test("all stays selected when the Burmese is drawn again", async () => {
+  await type("nay kaung lar. mingalarpar");
+  await shows("နေကောင်းလား. မင်္ဂလာပါ");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.locator("#marks").evaluate((marks) => marks.click());
+  expect(await selected()).toBe("နေကောင်းလား။ မင်္ဂလာပါ");
+});
+
+test("cutting all takes the Burmese, and undo brings it back", async () => {
+  await type("nay kaung lar");
+  await shows("နေကောင်းလား");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+x");
+  await typedIs("");
+  expect(await clipboard()).toBe("နေကောင်းလား");
+  await page.keyboard.press("ControlOrMeta+z");
+  await typedIs("nay kaung lar");
+});
+
+test("a drag selects only the Burmese, wherever it starts and ends", async () => {
+  await type("nay kaung lar");
+  await shows("နေကောင်းလား");
+  await until(() => page.locator("body").evaluate((body) => body.classList.contains("moving")), false);
+  const { width, height } = page.viewportSize();
+  const field = await page.locator("#typed").boundingBox();
+  const copy = await page.locator("#copy").boundingBox();
+  const [first, ...rest] = await page.locator("#result .word").evaluateAll((words) =>
+    words.map((word) => word.getBoundingClientRect().toJSON()));
+  const last = rest.at(-1);
+  const middle = first.y + first.height / 2;
+  const [start, end, corner] = [[first.left + 1, middle], [last.right - 1, middle], [width - 5, height - 5]];
+  const beside = [first.left - 30, middle];
+  const drags = {
+    "over the words": [start, end],
+    "past the end": [start, corner],
+    "to Copy": [start, [copy.x + 40, copy.y + 20]],
+    "from beside them": [beside, corner],
+    "back to before them": [end, beside],
+    "up from below": [[width / 2, last.bottom + 100], [5, 5]],
+    "down from the bar": [[5, 5], corner],
+    "from the start of the field": [[field.x + 1, field.y + 5], corner],
+  };
+  for (const [name, [from, to]] of Object.entries(drags)) {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 8 });
+    await page.mouse.up();
+    expect([name, await selected()]).toEqual([name, "နေကောင်းလား"]);
+  }
+
+  // A click takes it back, and writing goes on.
+  await page.mouse.click(width / 2, last.bottom + 100);
+  expect(await selected()).toBe(null);
+  await type(".");
+  await typedIs("nay kaung lar.");
+});
+
+test("a part of the Burmese is copied as text only", async () => {
+  await type("nay kaung lar");
+  await shows("နေကောင်းလား");
+  const { x, y, width, height } = await page.locator("#result .word", { hasText: "လား" }).boundingBox();
+  await page.mouse.move(x + 1, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width - 1, y + height / 2, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.press("ControlOrMeta+c");
+  await until(clipboard, "လား");
+  const types = await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((item) => item.types));
+  expect(types).toEqual(["text/plain"]);
+  // It replaces nothing, so writing goes on.
+  await page.keyboard.type(".");
+  await typedIs("nay kaung lar.");
+});
+
+test("selecting all letters and copying takes the Burmese, and a part takes the letters", async () => {
   await type("nay kaung lar");
   await shows("နေကောင်းလား");
   await page.locator("#typed").selectText();

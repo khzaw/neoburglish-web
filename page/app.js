@@ -353,7 +353,9 @@ function draw() {
     sentence.node = old.get(key)?.pop() ?? drawSentence(sentence);
     drawn.set(key, [...(drawn.get(key) ?? []), sentence.node]);
   }
+  const selected = burmeseSelected();
   result.replaceChildren(...shown.map((s) => s.node));
+  if (selected) selectBurmese();
   $("copy").disabled = $("share").disabled = !shown.length;
   saveDraft();
   if (!saved.get("tapped") && result.querySelector(".word")) $("hint").hidden = false;
@@ -470,7 +472,7 @@ choices.addEventListener("beforetoggle", ({ newState }) => {
 
 result.addEventListener("click", ({ target }) => {
   const span = target.closest(".word");
-  if (!span || !getSelection().isCollapsed) return;
+  if (!span || selectedBurmese()) return;
   // The same tap has just closed this word's choices.
   if (span === closed.span && performance.now() - closed.at < 400) return;
   openChoices(span);
@@ -769,11 +771,12 @@ function write(message, words = []) {
   changed();
 }
 
-$("clear").onclick = () => {
+function clear() {
   remember();
   write("");
   if (zen || !touched) typed.focus();
-};
+}
+$("clear").onclick = clear;
 
 // ---- What types itself: the examples, and for a newcomer a sample in the empty field
 
@@ -936,7 +939,7 @@ addEventListener("keydown", (event) => {
 // A tap anywhere on the sheet is to write. A phone's keyboard takes half the
 // page, so there the writing gets the rest.
 main.addEventListener("click", ({ target }) => {
-  if (closing || target.closest("button, .word") || !getSelection().isCollapsed) return;
+  if (closing || target.closest("button, .word") || selectedBurmese()) return;
   if (zen && !target.closest("#writing")) return;
   if (touched) setZen(true);
   typed.focus();
@@ -950,6 +953,135 @@ window.visualViewport?.addEventListener("resize", () => {
   place();
 });
 
+// ---- Selecting. The Burmese is what people come for, so ⌘A selects that, and so
+// does a drag from anywhere. Besides it, only what is in the field can be selected.
+
+const bare = (text) => text.replace(/\s/g, "");
+
+function selectBurmese() {
+  typed.blur();
+  getSelection().selectAllChildren(result);
+}
+
+/** What is selected of the Burmese. A phone's own "Select all" takes in more. */
+function selectedBurmese() {
+  const selection = getSelection();
+  if (document.activeElement === typed || !selection.rangeCount) return "";
+  const part = selection.getRangeAt(0).cloneRange();
+  if (!part.intersectsNode(result)) return "";
+  const all = document.createRange();
+  all.selectNodeContents(result);
+  if (part.compareBoundaryPoints(Range.START_TO_START, all) < 0) part.setStart(result, 0);
+  if (part.compareBoundaryPoints(Range.END_TO_END, all) > 0) part.setEnd(result, result.childNodes.length);
+  return String(part);
+}
+
+function burmeseSelected() {
+  const selected = bare(selectedBurmese());
+  return selected !== "" && selected === bare(result.textContent);
+}
+
+/** Whether everything is selected, in the field or in the Burmese. */
+function allSelected() {
+  if (document.activeElement !== typed) return burmeseSelected();
+  const { selectionStart, selectionEnd, value } = typed;
+  return selectionEnd > selectionStart && bare(value) === bare(value.slice(selectionStart, selectionEnd));
+}
+
+// In Firefox the field and the page each have a selection.
+typed.addEventListener("focus", () => {
+  if (result.contains(getSelection().anchorNode)) getSelection().removeAllRanges();
+});
+
+// What is typed goes to the field, also after selecting. With all the Burmese
+// selected, the keys do what they would with all the letters selected: typing
+// replaces the text, and an arrow goes to one end.
+addEventListener("keydown", (event) => {
+  const { key, ctrlKey, metaKey, target } = event;
+  if (event.isComposing || target === typed || target.closest("button, [popover]")) return;
+  const all = burmeseSelected();
+  const command = ctrlKey || metaKey;
+  const types = command ? /^v$/i.test(key) : /^(.|Dead|Process|Unidentified)$/u.test(key);
+  const edits = /^(Backspace|Delete|Home|End|Arrow\w+)$/.test(key) || (command && /^[xyz]$/i.test(key));
+  if (!types && !(all && edits)) return;
+  typed.focus({ preventScroll: true });
+  if (all) typed.select();
+}, true);
+
+/** The place in the Burmese nearest to a point. Above it that is its start, and below it its end. */
+function nearest(x, y) {
+  const text = result.getBoundingClientRect();
+  const pane = written.getBoundingClientRect();
+  if (y < Math.max(text.top, pane.top)) return [result, 0];
+  if (y > Math.min(text.bottom, pane.bottom)) return [result.lastChild, result.lastChild.childNodes.length];
+  const within = Math.max(text.left + 1, Math.min(x, text.right - 1));
+  const at = document.caretPositionFromPoint?.(within, y);
+  // Older Safaris have only this.
+  const range = at ? null : document.caretRangeFromPoint?.(within, y);
+  const place = at ? [at.offsetNode, at.offset] : [range?.startContainer, range?.startOffset];
+  // In Zen, Copy covers the end of the first line.
+  return result.contains(place[0]) ? place : [result, 0];
+}
+
+/** Leaves the field with nothing selected in it, or typing would replace that later. */
+function leaveField() {
+  const end = typed.value.length;
+  typed.blur();
+  // In this order, or Safari goes back to the field.
+  typed.setSelectionRange(end, end);
+}
+
+/** From where the mouse went down, x and y, to where it is: the places in the Burmese, if it selects that. */
+let drag = null; // {x, y, from, to, moved, inField}
+
+// The browser would lose the Burmese on the way to a button. So all it does is
+// what stays in the field, and double clicks.
+addEventListener("mousedown", (event) => {
+  const { target, clientX: x, clientY: y } = event;
+  drag = null;
+  if (touched || event.button || event.shiftKey || !shown.length || target.closest("button, [popover]")) return;
+  if (target === typed) return (drag = { x, y, inField: true });
+  const onScrollbar = target.clientWidth && event.offsetX >= target.clientWidth;
+  if (onScrollbar || (event.detail > 1 && result.contains(target))) return;
+  event.preventDefault();
+  // A click takes back what was selected.
+  if (selectedBurmese()) getSelection().removeAllRanges();
+  drag = { x, y, from: nearest(x, y) };
+});
+
+addEventListener("mousemove", (event) => {
+  if (!drag) return;
+  const { buttons, clientX: x, clientY: y } = event;
+  if (!(buttons & 1)) return (drag = null);
+  // A click may shake a little.
+  drag.moved ||= Math.hypot(x - drag.x, y - drag.y) > 3;
+  if (!drag.moved) return;
+  if (!drag.from) {
+    // From the field it goes on to the Burmese, once it has all the letters.
+    const { left, top } = written.getBoundingClientRect();
+    if (x < left || y < top || !allSelected()) return;
+    leaveField();
+    drag.from = [result, 0];
+  }
+  event.preventDefault();
+  typed.blur();
+  drag.to = nearest(x, y);
+  getSelection().setBaseAndExtent(...drag.from, ...drag.to);
+});
+
+// A drag that began in the field is still the browser's too. At its end Safari
+// changes what is selected, and Firefox shows the letters as selected until the
+// field has the focus once more and loses it.
+addEventListener("mouseup", () => {
+  if (drag?.inField && drag.to) {
+    resting = typed.selectionStart;
+    typed.focus({ preventScroll: true });
+    leaveField();
+    getSelection().setBaseAndExtent(...drag.from, ...drag.to);
+  }
+  drag = null;
+});
+
 // ---- Copying and sharing, and learning from what was taken
 
 const wholeText = () => shown.map((s) => join(s.words, (i) => face(s, i))).join("");
@@ -960,8 +1092,9 @@ async function finished() {
   return wholeText();
 }
 
+/** Resolves to whether it did. */
 async function copy() {
-  if (!typed.value.trim() || !(reading || shown.length)) return;
+  if (!typed.value.trim() || !(reading || shown.length)) return false;
   const message = finished();
   try {
     // Safari allows this only right at the click or key, so the text comes later.
@@ -969,11 +1102,15 @@ async function copy() {
     await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
   } catch {
     await message;
-    getSelection().selectAllChildren(result);
-    if (!document.execCommand("copy")) return;
+    const focused = document.activeElement;
+    selectBurmese();
+    const did = document.execCommand("copy");
     getSelection().removeAllRanges();
+    focused.focus({ preventScroll: true });
+    if (!did) return false;
   }
   copied();
+  return true;
 }
 $("copy").onclick = copy;
 $("copy").title = MAC ? "⌘ Return" : "Ctrl+Enter";
@@ -986,39 +1123,38 @@ function copied() {
   learn();
 }
 
-/** Whether everything is selected, in the field or in the Burmese. */
-function allSelected() {
-  const bare = (text) => text.replace(/\s/g, "");
-  const { selectionStart, selectionEnd, value } = typed;
-  if (document.activeElement === typed && selectionEnd > selectionStart) {
-    return bare(value) === bare(value.slice(selectionStart, selectionEnd));
-  }
-  const selected = bare(String(getSelection()));
-  return selected && selected === bare(result.textContent);
-}
-
 // To select all and copy is to take the Burmese, also from the field. A part
 // of what was typed is copied as it is.
-addEventListener("copy", (event) => {
-  if (!typed.value.trim() || !(reading || shown.length) || !allSelected()) return;
+async function copySelected(event) {
+  if (!typed.value.trim() || !(reading || shown.length)) return;
+  const all = allSelected();
+  const part = selectedBurmese();
+  if (!all && !part) return;
   event.preventDefault();
-  if (reading) return copy();
-  event.clipboardData.setData("text/plain", wholeText());
-  copied();
-});
+  // Only the text, without the size and colour it has here.
+  if (!all) return event.clipboardData.setData("text/plain", part);
+  if (reading) {
+    if (!(await copy())) return;
+  } else {
+    event.clipboardData.setData("text/plain", wholeText());
+    copied();
+  }
+  if (event.type === "cut") clear();
+}
+for (const type of ["copy", "cut"]) addEventListener(type, copySelected);
 
 addEventListener("keydown", (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;
   if (event.target.closest("#menu")) return;
-  const all = event.key.toLowerCase() === "a" && event.target !== typed && shown.length;
+  // On a Mac, Ctrl+A goes to the start of the line.
+  const all = event.key.toLowerCase() === "a" && (event.metaKey || !MAC) && shown.length;
   if (!all && event.key !== "Enter") return;
   event.preventDefault();
   if (event.repeat) return;
   // This can take the focus back to the field.
   if (choices.matches(":popover-open")) choices.hidePopover();
-  if (!all) copy();
-  else if (document.activeElement === typed) typed.select();
-  else getSelection().selectAllChildren(result);
+  if (all) selectBurmese();
+  else copy();
 });
 
 // On a phone, straight to the app it's meant for.
