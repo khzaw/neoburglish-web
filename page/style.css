@@ -24,15 +24,15 @@
   --fade: linear-gradient(transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
   --latin: Sen, system-ui, "Helvetica Neue", Arial, sans-serif;
   --edge: max(clamp(1.25rem, 5.2vw, 4.5rem), 50vw - 42rem);
-  --typed: clamp(1.125rem, 5.2vw, 1.5rem);
+  --typed: 1.125rem;
   --read: clamp(1.625rem, 7.8vw, 2.5rem);
   --zen: 2.5rem;
 }
 
 @media (min-width: 37.5rem) {
   :root {
-    --typed: clamp(1.3125rem, 3.5vw, 2.5rem);
-    --read: clamp(1.9375rem, min(7vw, 9vh), 4.75rem);
+    --typed: clamp(1.1875rem, 1.9vw, 1.5rem);
+    --read: clamp(1.9375rem, min(5vw, 7vh), 3.5rem);
     --zen: 5.25rem;
   }
 }
@@ -124,7 +124,7 @@ main {
   flex: 1 0 20rem;
   min-height: 0;
   display: grid;
-  grid-template: fit-content(max(34%, 6.5rem)) 1px minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  grid-template: auto 1px minmax(0, 1fr) auto / minmax(0, 1fr) auto;
   column-gap: 1rem;
   padding: .5rem var(--edge) 1.25rem;
   isolation: isolate;
@@ -140,12 +140,17 @@ main > * { grid-column: 1 / -1; }
   mask-image: var(--fade);
 }
 .column { width: 100%; padding-block: 1rem; }
+/* The Burmese is what it's all for. The letters get two lines however long the
+   text is, and the newest is always the lower one, so the Burmese stays put. */
+#writing { height: calc(2.7 * var(--typed) + 2rem); }
+#writing .column { min-height: 100%; align-content: end; }
 /* On the smallest phones there is just enough room for the sample. */
 #writing { margin-inline-end: calc(var(--zen) + clamp(.3rem, 10vw - 1.75rem, 1.25rem)); }
 /* Burmese has room above its letters, so it can start higher. What scrolls away does so under the line. */
 #written {
   grid-row: 3;
   margin-top: -1.25rem;
+  overflow-anchor: none;
   mask-image: linear-gradient(transparent .875rem, #000 calc(1rem + .16 * var(--read)), #000 calc(100% - 1rem), transparent);
 }
 hr { --along: to right; grid-row: 2; margin-block: -.375rem .375rem; border: 0; transition: background-color .2s; }
@@ -158,12 +163,13 @@ body:not(.loading) #percent { display: none; }
 #take { grid-area: 4 / 2; display: flex; gap: .375rem; }
 .empty #share { display: none; }
 #hint { grid-area: 4 / 1; align-self: center; color: var(--quiet); font-size: .875rem; }
+#hint.seen { visibility: hidden; }
 #zen {
   grid-area: auto;
   position: absolute;
   z-index: 1;
-  /* Level with the first line. */
-  top: calc(.25rem + .675 * var(--typed));
+  /* Level with the two lines. */
+  top: calc(.25rem + 1.35 * var(--typed));
   right: var(--edge);
   display: flex;
   align-items: center;
@@ -218,23 +224,22 @@ body:not(.loading) #percent { display: none; }
 }
 @keyframes blink { 50% { opacity: 0; } }
 
-/* While writing, the sentence being typed stands out. */
-.follow span { color: var(--quiet); transition: color .15s; }
-.follow .here span { color: var(--text); }
-.pill { transition: opacity .1s; }
-.reading .pill { opacity: .35; transition-delay: .3s; }
 .pill:disabled { opacity: .35; cursor: default; }
 .together { white-space: nowrap; }
 .word { display: inline-block; max-width: 100%; white-space: normal; line-height: 1.7; cursor: pointer; }
 .word:hover { box-shadow: inset 0 -2px var(--quiet); }
 .word.unsure { box-shadow: inset 0 -1px var(--quiet); }
-.follow .word.picked, .word.picked { border-radius: .15em; background: var(--text); color: var(--ground); box-shadow: none; }
+.typing .sentence:last-child .word:last-child { box-shadow: none; }
+.word.picked { border-radius: .15em; background: var(--text); color: var(--ground); box-shadow: none; }
 
-/* Zen: only the writing, over the whole page. When stacked, the taller Burmese lines get more of it. */
+/* The writing gets the room of the intro, which stays behind the sheet. */
+.tall #intro { position: absolute; top: 4rem; left: 0; right: 0; }
+
+/* Zen: only the writing, over the whole page. */
 .zen > :not(#intro) {
   --edge: clamp(1.25rem, 5.2vw, 4.5rem);
-  --typed: clamp(1.5rem, 4.4vw, 3.125rem);
-  --read: clamp(1.6875rem, 5vw, 3.625rem);
+  --typed: clamp(1.125rem, 2.4vw, 1.625rem);
+  --read: clamp(1.75rem, 5vw, 3.625rem);
 }
 .zen, .moving { overflow: hidden; }
 .zen:not(.moving) { background: var(--ground); }
@@ -243,7 +248,7 @@ body:not(.loading) #percent { display: none; }
 .zen main {
   position: absolute;
   inset: 0;
-  grid-template: minmax(0, 42fr) 1px minmax(0, 58fr) / minmax(0, 1fr);
+  grid-template: auto 1px minmax(0, 1fr) / minmax(0, 1fr);
   padding: 4rem 0 0;
   cursor: auto;
 }
@@ -257,6 +262,9 @@ body:not(.loading) #percent { display: none; }
   margin-inline: auto;
   padding: clamp(1rem, 4vh, 2.5rem) var(--edge);
 }
+/* Copy covers the end of this. */
+.zen #writing { height: calc(2.7 * var(--typed) + 2.75rem); }
+.zen #writing .column { padding-block: 1rem 1.75rem; }
 /* Copy sits on the line, next to the Burmese and within reach of a thumb. */
 .zen #take {
   grid-area: 2 / 1;
@@ -282,22 +290,28 @@ body:not(.loading) #percent { display: none; }
   pointer-events: none;
 }
 .zen:not(:has(.unsure)) #hint { display: none; }
-.zen:has(#hint:not([hidden])):has(.unsure) #written .column { padding-bottom: 5.5rem; }
+.zen:has(#hint:not([hidden])) #written .column { padding-bottom: 5.5rem; }
+/* With a phone's keyboard open, the Burmese needs that room. */
+@media (max-height: 32rem), (pointer: coarse) {
+  .zen #hint { display: none; }
+  .zen:has(#hint) #written .column { padding-bottom: 1rem; }
+}
 
 @media (min-width: 75rem) {
   .zen > :not(#intro) {
-    --typed: min(2.75vw, 2.625rem);
-    --read: min(3.125vw, 3rem);
+    --typed: min(1.9vw, 1.75rem);
+    --read: min(3.75vw, 3.5rem);
   }
-  .zen main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 1px minmax(0, 1fr); column-gap: 0; }
-  .zen #writing { grid-area: 1 / 1; }
+  .zen main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 1px minmax(0, 2fr); column-gap: 0; }
+  .zen #writing { grid-area: 1 / 1; height: auto; }
+  .zen #writing .column { align-content: start; padding-block: clamp(1rem, 4vh, 2.5rem); }
   .zen hr { --along: to bottom; grid-area: 1 / 2; }
   .zen #written { grid-area: 1 / 3; }
   /* The bar is right above the Burmese here, and has room before the last button. */
   .zen #take { grid-area: auto; position: absolute; top: .75rem; right: calc(max(var(--edge), env(safe-area-inset-right)) + 2.625rem + var(--zen)); margin: 0; }
   .zen:not(.empty) #more { margin-inline-start: calc(var(--zen) + 6.5rem); }
   .zen:not(.empty):has(#share:not([hidden])) #more { margin-inline-start: calc(var(--zen) + 12.625rem); }
-  .zen #hint { left: 75%; }
+  .zen #hint { left: calc(200% / 3); }
 }
 
 /* Dropdowns */

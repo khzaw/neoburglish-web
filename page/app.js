@@ -255,14 +255,10 @@ let again = false;
 function update() {
   if (!ready) return;
   again = true;
-  reading ??= readAll().finally(() => {
-    reading = null;
-    document.body.classList.remove("reading");
-  });
+  reading ??= readAll().finally(() => (reading = null));
 }
 
 async function readAll() {
-  document.body.classList.add("reading");
   while (again) {
     again = false;
     const message = typed.value;
@@ -272,7 +268,7 @@ async function readAll() {
       const answers = await ask("best", { parts: asked });
       again ||= answers.some((answer) => !answer.done);
       if (!typed.value.trim()) continue;
-      shown = parts.map((part, i) => ({ ...part, words: answers[i].words }));
+      shown = parts.map((part, i) => ({ ...part, words: whole(part, answers[i]) }));
       draw();
     } catch (error) {
       console.error(error);
@@ -280,6 +276,22 @@ async function readAll() {
       again = await restart();
     }
   }
+}
+
+/**
+ * The words of an answer. What it hasn't come to yet stays as it was on the
+ * page, or a long text would shrink and grow back each time it is read again.
+ */
+function whole({ start, text }, { words, done }) {
+  const old = !done && (shown.find((s) => s.text === text) ?? shown.find((s) => s.start === start));
+  if (!old) return words;
+  const at = words.at(-1)?.end ?? 0;
+  const by = text.length - old.text.length;
+  const rest = old.words.flatMap((w) => {
+    if (text.startsWith(old.text.slice(0, w.end))) return [w];
+    return text.slice(Math.max(0, w.start + by)) === old.text.slice(w.start) ? shift([w], by) : [];
+  });
+  return words.concat(rest.filter((w) => w.start >= at));
 }
 
 const openEngine = () => ask("open", { person: saved.get("person"), picks: saved.get("picks") });
@@ -348,9 +360,13 @@ function draw() {
   result.replaceChildren(...shown.map((s) => s.node));
   $("copy").disabled = $("share").disabled = !shown.length;
   saveDraft();
-  $("hint").hidden = Boolean(saved.get("tapped")) || !result.querySelector(".word");
+  if (!saved.get("tapped") && result.querySelector(".word")) $("hint").hidden = false;
+  // A word can go to the next line and back while it is typed. The line stays.
+  result.style.minHeight = `${result.offsetHeight}px`;
   follow();
 }
+
+const letGo = () => (result.style.minHeight = "");
 
 const sentenceAt = (at) => shown.find((s) => at <= s.end) ?? shown.at(-1);
 
@@ -360,24 +376,19 @@ function toEnd() {
 
 let resting = null; // where the caret was when a word was tapped
 
-/** Keeps the sentence being typed lit, and in view until a word is tapped. */
+/** Keeps the sentence being typed in view until a word is tapped. */
 function follow() {
-  const active = document.activeElement === typed;
-  result.classList.toggle("follow", active && shown.length > 1);
-  if (!active) return;
-  const here = sentenceAt(typed.selectionStart)?.node;
-  for (const { node } of shown) node.classList.toggle("here", node === here);
+  if (document.activeElement !== typed) return;
   if (typed.selectionStart === resting) return;
   resting = null;
   if (typed.selectionStart === typed.value.length) {
     toEnd();
   } else {
-    here?.scrollIntoView({ block: "nearest" });
+    sentenceAt(typed.selectionStart)?.node.scrollIntoView({ block: "nearest" });
   }
 }
 document.addEventListener("selectionchange", follow);
 typed.addEventListener("focus", follow);
-typed.addEventListener("blur", follow);
 
 // ---- Choices for a word, in a dropdown under it
 
@@ -437,7 +448,8 @@ async function openChoices(span) {
   place();
   if (!touched) choices.querySelector("[aria-selected=true]")?.focus({ preventScroll: true });
   saved.set("tapped", "yes");
-  $("hint").hidden = true;
+  // Its room stays for this visit, so that nothing moves under the dropdown.
+  $("hint").classList.add("seen");
 }
 
 /** Puts the dropdown under its word, or above it if there's no room. */
@@ -504,6 +516,11 @@ function choose(sentence, words, typedAs) {
   pick(learnt);
   choices.hidePopover();
   if (!touched) typed.focus({ preventScroll: true });
+  // It shows at once. Reading the words around it again takes longer.
+  const others = sentence.words.filter((old) => words.every((w) => old.end <= w.start || old.start >= w.end));
+  const now = { ...sentence, words: [...others, ...words].sort((a, b) => a.start - b.start) };
+  shown = shown.map((s) => (s === sentence ? now : s));
+  draw();
   update();
 }
 
@@ -691,11 +708,18 @@ typed.addEventListener("input", ({ inputType }) => {
   joins = { kind, at };
   resting = null;
   changed();
+  // The word being typed isn't in doubt until its writer stops.
+  result.classList.add("typing");
+  clearTimeout(pause);
+  pause = setTimeout(() => result.classList.remove("typing"), 700);
+  if (before.trim()) raise();
 });
+let pause;
 
 function changed() {
   const message = typed.value;
   carryOver(before, message);
+  if (message.length <= before.length) letGo();
   before = message;
   saveDraft();
   const empty = !message.trim();
@@ -779,9 +803,10 @@ for (const example of document.querySelectorAll(".try")) {
   };
 }
 
-// ---- Zen: the sheet grows until the writing is all there is
+// ---- The sheet: it rises over the intro for the writing, and in Zen over the whole page
 
 let zen = false;
+let tall = false;
 let moves = [];
 const parts = [...document.querySelectorAll("header > *, main > :not(hr)")];
 
@@ -812,22 +837,40 @@ function setZen(on, duration = STILL ? 0 : 560) {
   if (choices.matches(":popover-open")) choices.hidePopover();
   $("zen").ariaLabel = on ? "Exit Zen" : "Zen";
   $("zen").querySelector("span").textContent = on ? "Exit" : "Zen";
-  $("intro").inert = on;
   for (const bar of document.querySelectorAll("[data-zen]")) {
     [bar.content, bar.dataset.zen] = [bar.dataset.zen, bar.content];
   }
 
-  // The page changes at once. Then everything moves there from where it was.
+  moveSheet(duration, () => {
+    document.body.classList.toggle("zen", on);
+    scrollTo(0, 0);
+    // Before anything moves, so that a phone sees the field where it will be.
+    if (on || !touched) typed.focus({ preventScroll: true });
+    else typed.blur();
+    toEnd();
+  });
+}
+
+/**
+ * Raises the sheet over the intro. That is at the first letter, before there is
+ * anything to read, and it stays up, so that nothing moves during the writing.
+ */
+function raise(duration = STILL ? 0 : 400) {
+  if (tall) return;
+  tall = true;
+  const change = () => document.body.classList.add("tall");
+  zen ? change() : moveSheet(duration, change);
+}
+
+/** Changes the page at once. Then everything moves there from where it was. */
+function moveSheet(duration, change) {
   const [oldTop, old] = [sheetTop(), places()];
   for (const move of moves) move.cancel();
   const { classList } = document.body;
-  classList.toggle("zen", on);
+  letGo();
+  change();
+  $("intro").inert = zen || tall;
   classList.add("moving");
-  scrollTo(0, 0);
-  // Before anything moves, so that a phone sees the field where it will be.
-  if (on || !touched) typed.focus({ preventScroll: true });
-  else typed.blur();
-  toEnd();
   follow();
 
   const slide = `translateY(${oldTop - sheetTop()}px)`;
@@ -838,15 +881,18 @@ function setZen(on, duration = STILL ? 0 : 560) {
     move(document.querySelector("hr"), { opacity: 0 }),
     ...places().map((now, i) => {
       const was = old[i];
-      // More than a line breaks at other places now, so it comes in with the sheet.
-      if (!was.whole || !now.whole) return move(parts[i], { opacity: 0, transform: slide });
+      // More than a line breaks at other places in another size, so it comes in with the sheet.
+      if (was.size !== now.size && !(was.whole && now.whole)) return move(parts[i], { opacity: 0, transform: slide });
       parts[i].style.transformOrigin = now.origin;
       return move(parts[i], {
         transform: `translate(${was.left - now.left}px, ${was.top - now.top}px) scale(${was.size / now.size})`,
       });
     }),
   ];
-  moves[0].onfinish = () => classList.remove("moving");
+  moves[0].onfinish = () => {
+    classList.remove("moving");
+    place();
+  };
 }
 
 function toggleZen() {
@@ -872,6 +918,7 @@ main.addEventListener("click", ({ target }) => {
 // The keyboard of a phone covers the page, so the page ends where it starts.
 window.visualViewport?.addEventListener("resize", () => {
   if (visualViewport.scale === 1) document.body.style.height = `${visualViewport.height}px`;
+  letGo();
   follow();
   place();
 });
@@ -1014,6 +1061,8 @@ try {
   write(message, words);
 } catch { /* No draft. */ }
 
+// The intro is for newcomers too.
+if (before.trim() || saved.get("welcomed")) raise(0);
 if (saved.get("zen")) setZen(true, 0);
 else {
   // The demo is for those who haven't copied or shared anything yet.
