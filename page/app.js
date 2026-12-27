@@ -370,6 +370,10 @@ const sentenceAt = (at) => shown.find((s) => at <= s.end) ?? shown.at(-1);
 
 function toEnd() {
   for (const pane of [$("writing"), written]) pane.scrollTop = before ? pane.scrollHeight : 0;
+  // The line that stays can be empty, and over its keyboard a phone on its side shows only one.
+  const last = [...result.querySelectorAll(".word")].at(-1);
+  const hidden = last ? written.getBoundingClientRect().top - last.getBoundingClientRect().top : 0;
+  if (hidden > 0) written.scrollTop -= hidden + 8;
 }
 
 let resting = null; // where the caret was when a word was tapped
@@ -446,7 +450,7 @@ async function openChoices(span) {
   $("hint").classList.add("seen");
 }
 
-/** Puts the dropdown under its word, or above it if there's no room. */
+/** Puts the dropdown under its word, or above or beside it if there's no room. */
 function place() {
   if (!picked) return;
   const gap = 8;
@@ -457,10 +461,15 @@ function place() {
   const below = top + height - word.bottom - 2 * gap;
   const above = word.top - top - 2 * gap;
   const up = below < Math.min(wanted, 190) && above > below;
-  const tall = Math.min(wanted, up ? above : below);
+  // Over the keyboard of a phone on its side, neither may have room for even three choices.
+  const sides = [word.right + gap, word.left - gap - width].filter((x) => x >= gap && x + width + gap <= innerWidth);
+  const beside = sides.length > 0 && Math.max(above, below) < Math.min(wanted, 140);
+  const tall = Math.min(wanted, beside ? height - 2 * gap : up ? above : below);
+  let y = up ? word.top - gap - tall : word.bottom + gap;
+  if (beside) y = Math.max(top + gap, Math.min(word.top, top + height - gap - tall));
   choices.style.maxHeight = `${tall}px`;
-  choices.style.top = `${up ? word.top - gap - tall : word.bottom + gap}px`;
-  choices.style.left = `${Math.max(gap, Math.min(word.left - 17, innerWidth - width - gap))}px`;
+  choices.style.top = `${y}px`;
+  choices.style.left = `${beside ? sides[0] : Math.max(gap, Math.min(word.left - 17, innerWidth - width - gap))}px`;
 }
 
 choices.addEventListener("beforetoggle", ({ newState }) => {

@@ -29,7 +29,8 @@ At the first letter the writing takes over the space of the intro, and its headi
 goes up next to the name. Once you have copied something, the page opens that way.
 
 Zen gives the whole page to the writing, with the Burmese beside it on wide
-screens. Turn it on with its button, and the page opens that way next time.
+screens and on phones held sideways. Turn it on with its button, and the page
+opens that way next time.
 
 After the first visit it opens without a connection, and phones and computers can
 install it as an app.

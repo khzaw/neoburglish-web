@@ -21,7 +21,7 @@
   --faint: #767676;
   --quiet: #8c8c8c;
   --text: #fff;
-  --fade: linear-gradient(transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+  --faded: 1rem;
   --latin: Sen, system-ui, "Helvetica Neue", Arial, sans-serif;
   --edge: max(clamp(1.25rem, 5.2vw, 4.5rem), 50vw - 42rem);
   --typed: 1.125rem;
@@ -137,6 +137,7 @@ main {
 main::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 1.75rem 1.75rem 0 0; background: var(--ground); }
 main > * { grid-column: 1 / -1; }
 .pane {
+  --fade: linear-gradient(transparent, #000 var(--faded), #000 calc(100% - var(--faded)), transparent);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -298,17 +299,19 @@ body:not(.loading) #percent { display: none; }
   pointer-events: none;
 }
 .zen:not(:has(.unsure)) #hint { display: none; }
-.zen:has(#hint:not([hidden])) #written .column { padding-bottom: 5.5rem; }
+.zen:where(:has(#hint:not([hidden]))) #written .column { padding-bottom: 5.5rem; }
 /* With a phone's keyboard open, the Burmese needs that room. */
 @media (max-height: 32rem), (pointer: coarse) {
   .zen #hint { display: none; }
-  .zen:has(#hint) #written .column { padding-bottom: 1rem; }
+  .zen #written .column { padding-bottom: 1rem; }
 }
 
-@media (min-width: 75rem) {
+/* Side by side, both have all the height there is. A touch screen on its side
+   needs that too: its keyboard would cover the Burmese under the letters. */
+@media (min-width: 75rem), (pointer: coarse) and (min-width: 40rem) and (min-aspect-ratio: 4/3) {
   .zen > :not(#intro) {
-    --typed: min(1.9vw, 1.75rem);
-    --read: min(3.75vw, 3.5rem);
+    --typed: clamp(1.125rem, 1.9vw, 1.75rem);
+    --read: clamp(1.75rem, 3.75vw, 3.5rem);
   }
   .zen main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 1px minmax(0, 2fr); column-gap: 0; }
   .zen #writing { grid-area: 1 / 1; height: auto; }
@@ -320,6 +323,15 @@ body:not(.loading) #percent { display: none; }
   .zen:not(.empty) #more { margin-inline-start: calc(var(--zen) + 6.5rem); }
   .zen:not(.empty):has(#share:not([hidden])) #more { margin-inline-start: calc(var(--zen) + 12.625rem); }
   .zen #hint { left: calc(200% / 3); }
+
+  /* An unfolded phone has room for two lines of Burmese above its keyboard, and any other for one. */
+  @media (pointer: coarse) and (max-height: 42rem) {
+    .zen > :not(#intro) { --read: max(1.75rem, 3.4vw); --faded: .5rem; }
+    .zen header { padding-block: .25rem; }
+    .zen main { padding-top: 3rem; }
+    .zen :is(#take, #zen) { top: .25rem; }
+    .zen :is(#writing, #written) .column { padding-block: .5rem; }
+  }
 }
 
 /* Dropdowns */

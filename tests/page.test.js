@@ -463,6 +463,58 @@ test("selecting all letters and copying takes the Burmese, and a part takes the 
   await until(clipboard, "nay");
 });
 
+// ---- Phones on their side
+
+// What Safari leaves of the page over its keyboard, which covers it without making it any lower.
+const SIDEWAYS = {
+  "an unfolded phone": { width: 956, height: 542, seen: 200 },
+  "a small phone": { width: 667, height: 331, seen: 118 },
+};
+for (const [name, { width, height, seen }] of Object.entries(SIDEWAYS)) {
+  test(`the keyboard of ${name} on its side covers neither the letters nor the Burmese`, async () => {
+    await context.close();
+    context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+    await context.addInitScript(() => {
+      let left = null;
+      Object.defineProperty(visualViewport, "height", { get: () => left ?? innerHeight });
+      window.openKeyboard = (seen) => {
+        left = seen;
+        visualViewport.dispatchEvent(new Event("resize"));
+      };
+    });
+    page = await open();
+    await page.locator("main").tap();
+    await until(() => page.locator("body").evaluate((body) => body.classList.contains("moving")), false);
+    await page.evaluate((seen) => openKeyboard(seen), seen);
+
+    /** Whether all of the last such part is over the keyboard, and not scrolled out of its pane. */
+    const inView = (parts) => page.evaluate(([parts, seen]) => {
+      const part = [...document.querySelectorAll(parts)].at(-1);
+      const pane = part.closest(".pane")?.getBoundingClientRect() ?? { top: 0, bottom: seen };
+      const { top, bottom } = part.getBoundingClientRect();
+      return top >= pane.top && bottom <= Math.min(pane.bottom, seen);
+    }, [parts, seen]);
+    await type("bal a chain lal");
+    await shows("ဘယ်အချိန်လဲ");
+    expect(await inView("#typed")).toBe(true);
+    await until(() => inView("#result .word"), true);
+    // Also when there is more than fits.
+    await type(". a than htwet a tine yite par. ma net phyan meeting shi tal. nay kaung lar");
+    const last = page.locator("#result .word").last();
+    await until(() => last.innerText(), "လား");
+    await until(() => inView("#result .word"), true);
+
+    // The choices are over the keyboard, and don't cover their word.
+    await last.tap();
+    const choices = page.locator("#choices");
+    await choices.waitFor();
+    expect(await inView("#choices")).toBe(true);
+    const [word, list] = [await last.boundingBox(), await choices.boundingBox()];
+    expect(list.x >= word.x + word.width || list.x + list.width <= word.x).toBe(true);
+    expect(list.height).toBeGreaterThan(seen / 2);
+  });
+}
+
 // ---- What is saved
 
 test("a corrected spelling comes first in later visits, until it is forgotten", async () => {
