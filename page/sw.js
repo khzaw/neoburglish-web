@@ -11,7 +11,9 @@ async function fill() {
   const cache = await files;
   await Promise.all(Object.keys(FILES).map(async (name) => {
     if (await cache.match(keyFor(name))) return;
-    const response = await fetch(HOME + (name === "index.html" ? "" : name));
+    // Cloudflare only adds Web Analytics to requests that accept HTML.
+    const url = HOME + (name === "index.html" ? "" : name);
+    const response = await fetch(url, name.endsWith(".html") ? { headers: { Accept: "text/html" } } : {});
     if (!response.ok) throw new Error(`${name}: ${response.status}`);
     await cache.put(keyFor(name), response);
   }));

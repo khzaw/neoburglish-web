@@ -63,6 +63,11 @@ use `https://neoburglish.khzaw.dev/` by default. When hosting elsewhere, build
 with `SITE=https://example.com bun run build` or `docker build --build-arg SITE=https://example.com .`.
 For the published container, set `SITE` in the repository's Actions variables.
 
+The public site uses Cloudflare Web Analytics for visits, page views and
+performance. Cloudflare adds its script to HTML at the edge and receives the
+measurements at `/cdn-cgi/rum`. Typing and word choices stay in the browser.
+Local builds include no analytics script or token.
+
 ## Test
 
 The page's tests use what is in `dist` in a browser, so build first:
