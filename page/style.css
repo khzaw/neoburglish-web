@@ -236,6 +236,8 @@ body:not(.loading) #percent { display: none; }
 .word.unsure { box-shadow: inset 0 -1px var(--quiet); }
 .typing .sentence:last-child .word:last-child { box-shadow: none; }
 .word.picked { border-radius: .15em; background: var(--text); color: var(--ground); box-shadow: none; }
+.word.picked:has(+ .word.picked) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.word.picked + .word.picked { border-start-start-radius: 0; border-end-start-radius: 0; }
 
 /* The writing gets the room of the intro, which stays behind the sheet. If the
    bar has room, the heading goes up there, on the line of the name. */
@@ -372,7 +374,7 @@ body:not(.mac) .on-mac, .mac .elsewhere { display: none; }
 #choices .row { align-items: baseline; justify-content: start; gap: .75rem; font-size: 1.375rem; line-height: 2.1; }
 #choices .latin { font-size: 1.0625rem; line-height: 2.7; }
 #choices.numbered { counter-reset: choice; }
-.numbered .row::before {
+.numbered [role="option"]:nth-of-type(-n + 9)::before {
   counter-increment: choice;
   content: counter(choice);
   /* Not read out as part of the word. */
@@ -394,6 +396,35 @@ body:not(.mac) .on-mac, .mac .elsewhere { display: none; }
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
+#choices .scope {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding: .375rem .5rem;
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+}
+#choices .scope button {
+  display: inline-flex;
+  align-items: baseline;
+  min-height: 2.125rem;
+  padding: 0 .5rem;
+  border-radius: .5rem;
+  color: var(--quiet);
+  font-size: .9375rem;
+  line-height: 1.8;
+  white-space: nowrap;
+  transition: transform 140ms cubic-bezier(.23, 1, .32, 1), background-color 140ms ease, color 140ms ease;
+}
+#choices .scope button:active { transform: scale(.97); }
+#choices .scope button:focus-visible { outline: 0; background: var(--lit); color: var(--text); }
+@media (hover: hover) and (pointer: fine) {
+  #choices .scope button:hover { background: var(--lit); color: var(--text); }
+}
+#choices .scope .more { margin-inline-start: auto; font-family: var(--latin); }
 
 /* The keys, set as the writing is: small letters, and what they stand for large
    under them. It takes the whole page, and goes as fast as it came. */

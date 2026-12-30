@@ -256,6 +256,69 @@ test("a word is kept in English", async () => {
   await shows("htet");
 });
 
+test("a split typed word can be chosen as a whole, narrowed, or widened", async () => {
+  await type("hate");
+  await shows("ဟတယ်");
+  await page.locator("#result .word", { hasText: "တယ်" }).click();
+  await page.locator("#choices:popover-open").waitFor();
+  expect(await page.locator("#result .word.picked").allInnerTexts()).toEqual(["ဟ", "တယ်"]);
+  // Narrowing drops ဟ so only တယ် is changed.
+  await page.locator("#choices .scope button", { hasText: "− ဟ" }).click();
+  await until(() => page.locator("#result .word.picked").allInnerTexts().then((w) => w.join("|")), "တယ်");
+  await page.locator("#choices [role=option]", { hasText: /^တဲ့$/ }).click();
+  await shows("ဟတဲ့");
+
+  // Clicking တဲ့ again re-selects the whole split word so it can become ဟိတ်.
+  await page.locator("#result .word", { hasText: "တဲ့" }).click();
+  await page.locator("#choices:popover-open").waitFor();
+  expect(await page.locator("#result .word.picked").allInnerTexts()).toEqual(["ဟ", "တဲ့"]);
+  await page.locator("#choices [role=option]", { hasText: /^ဟိတ်$/ }).click();
+  await shows("ဟိတ်");
+
+  // Neighbouring words can also be included explicitly across a space.
+  await page.locator("#clear").click();
+  await type("nay kaung lar");
+  await shows("နေကောင်းလား");
+  await page.locator("#result .word", { hasText: "လား" }).click();
+  await page.locator("#choices:popover-open").waitFor();
+  await page.locator("#choices .scope button", { hasText: "+ နေကောင်း" }).click();
+  await until(() => page.locator("#result .word.picked").allInnerTexts().then((w) => w.join("|")), "နေကောင်း|လား");
+  await page.locator("#choices .scope button", { hasText: "− နေကောင်း" }).click();
+  await until(() => page.locator("#result .word.picked").allInnerTexts().then((w) => w.join("|")), "လား");
+  await page.keyboard.press("Escape");
+
+  await page.locator("#clear").click();
+  await type("phayar");
+  await shows("ဖာရာ");
+  await page.locator("#result .word", { hasText: "ရာ" }).click();
+  await page.locator("#choices:popover-open").waitFor();
+  expect(await page.locator("#result .word.picked").allInnerTexts()).toEqual(["ဖာ", "ရာ"]);
+  await page.locator("#choices [role=option]", { hasText: /^ဘုရား$/ }).click();
+  await shows("ဘုရား");
+
+  // Unspaced words without a merged reading still open one word at a time,
+  // and Shift+ArrowLeft/Right widens and narrows from the keyboard.
+  await page.locator("#clear").click();
+  await type("nekaunglar");
+  await shows("နေကောင်းလား");
+  await page.locator("#result .word", { hasText: "လား" }).click();
+  await page.locator("#choices:popover-open").waitFor();
+  expect(await page.locator("#result .word.picked").allInnerTexts()).toEqual(["လား"]);
+  await page.keyboard.press("Shift+ArrowLeft");
+  await until(() => page.locator("#result .word.picked").allInnerTexts().then((w) => w.join("|")), "နေကောင်း|လား");
+  await page.keyboard.press("Shift+ArrowRight");
+  await until(() => page.locator("#result .word.picked").allInnerTexts().then((w) => w.join("|")), "လား");
+  await page.locator("#choices [role=option]", { hasText: /^လာ$/ }).click();
+  await shows("နေကောင်းလာ");
+
+  // More reveals readings beyond the first ones.
+  await page.locator("#result .word", { hasText: "လာ" }).click();
+  await page.locator("#choices:popover-open").waitFor();
+  const initial = await page.locator("#choices [role=option]").count();
+  await page.locator("#choices .more").click();
+  await until(async () => (await page.locator("#choices [role=option]").count()) > initial, true);
+});
+
 // ---- Undo
 
 test("undo takes back typing a word at a time, and redo brings it back", async () => {

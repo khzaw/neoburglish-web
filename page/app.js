@@ -8,6 +8,7 @@ const MAC = /Mac|iP/.test(navigator.platform);
 /** Words less likely than this to be right are underlined. */
 const UNSURE = 0.6;
 const CHOICES = 7;
+const MORE = 24;
 /** In what it has learned, stands for any word left in English. */
 const IN_ENGLISH = "en";
 
@@ -394,52 +395,96 @@ typed.addEventListener("focus", follow);
 
 // ---- Choices for a word, in a dropdown under it
 
-let picked = null; // {span, sentence, index}
+let picked = null; // {spans, sentence, first, last, anchor}
 let closed = { at: 0 };
 
-async function openChoices(span) {
-  const sentence = shown.find((s) => s.node.contains(span));
-  if (!sentence) return;
-  const index = Number(span.dataset.word);
-  const { words, text: source } = sentence;
-  const word = words[index];
-  // Only the words next to it bear on it, so only those are read with it.
-  const near = [words[index - 1], words[index + 1]].filter(Boolean);
-  const from = near[0]?.start < word.start ? near[0].start : 0;
-  const to = near.at(-1)?.end > word.end ? near.at(-1).end : source.length;
-  const now = (picked = { span, sentence, index });
-  resting = typed.selectionStart;
-  const readings = await ask("choices", {
+const wordAt = ({ words, text }, i) => i >= 0 && i < words.length && letter(text[words[i].start]);
+const spansFor = (sentence, first, last) => [...sentence.node.querySelectorAll(".word")]
+  .filter((w) => Number(w.dataset.word) >= first && Number(w.dataset.word) <= last);
+
+/** Reads `words[first..=last]` of `sentence`, with the words next to them fixed. */
+function choicesFor({ words, text: source }, first, last) {
+  // Only the words next to them bear on them, so only those are read with them.
+  const near = [words[first - 1], words[last + 1]].filter(Boolean);
+  const from = near[0]?.start < words[first].start ? near[0].start : 0;
+  const to = near.at(-1)?.end > words[last].end ? near.at(-1).end : source.length;
+  return ask("choices", {
     text: source.slice(from, to),
     fixed: shift(near.filter((w) => letter(source[w.start])), -from),
-    limit: CHOICES,
-  }).catch(() => []);
-  if (picked !== now || !span.isConnected) return;
+    limit: MORE,
+  }).then((readings) => readings.map((reading) => shift(reading, from)), () => []);
+}
 
-  choices.replaceChildren();
+function renderChoices(now, readings) {
+  const { sentence, first, last, spans } = now;
+  const { words, text: source } = sentence;
+  const scope = words.slice(first, last + 1);
+  const [start, end] = [scope[0].start, scope.at(-1).end];
+  const current = join(scope, (i) => scope[i].text).trim();
+
   const seen = new Set();
-  const add = (option) => {
+  const options = [];
+  const collect = (option) => {
     const label = join(option, (i) => option[i].text).trim();
     if (!label || seen.has(label)) return;
     seen.add(label);
+    options.push({ option, label });
+  };
+  // The second is always in the other language, so that 2 goes there and back.
+  collect(scope);
+  collect(wordsTyped(source).filter((w) => w.end > start && w.start < end));
+  for (const reading of readings) {
+    const option = reading.filter((w) => w.start >= start && w.end <= end);
+    if (option.length) collect(option);
+  }
+
+  const makeRow = ({ option, label }) => {
     const english = option.every(latin);
     const row = make("button", english ? "row latin" : "row", label);
     row.type = "button";
     row.role = "option";
     if (!english) row.lang = "my";
-    row.ariaSelected = String(label === word.text);
+    row.ariaSelected = String(label === current);
     row.onclick = () => choose(sentence, option);
-    choices.append(row);
+    return row;
   };
-  // The second is always in the other language, so that 2 goes there and back.
-  add([word]);
-  add(wordsTyped(source).filter((w) => w.end > word.start && w.start < word.end));
-  for (const reading of readings) {
-    const option = shift(reading, from).filter((w) => w.start >= word.start && w.end <= word.end);
-    if (option.length) add(option);
-  }
+  const cut = options.length > CHOICES + 2 ? CHOICES + 1 : options.length;
+  const [initial, extra] = [options.slice(0, cut), options.slice(cut)];
 
-  span.classList.add("picked");
+  choices.replaceChildren(...initial.map(makeRow));
+
+  // Controls to include neighbouring words, drop an edge, or reveal more readings.
+  const bar = make("div", "scope");
+  const adjust = (sign, word, label, nextFirst, nextLast) => {
+    const btn = make("button", "", `${sign} ${word.text}`);
+    btn.type = "button";
+    if (!latin(word)) btn.lang = "my";
+    btn.ariaLabel = label;
+    btn.onclick = () => resizeChoices(nextFirst, nextLast);
+    bar.append(btn);
+  };
+  if (wordAt(sentence, first - 1)) adjust("+", words[first - 1], `Include ${words[first - 1].text}`, first - 1, last);
+  if (first < last) {
+    adjust("−", words[first], `Exclude ${words[first].text}`, first + 1, last);
+    adjust("−", words[last], `Exclude ${words[last].text}`, first, last - 1);
+  }
+  if (wordAt(sentence, last + 1)) adjust("+", words[last + 1], `Include ${words[last + 1].text}`, first, last + 1);
+  if (extra.length) {
+    const more = make("button", "more", "More");
+    more.type = "button";
+    more.onclick = () => {
+      const added = extra.map(makeRow);
+      bar.before(...added);
+      more.remove();
+      if (!bar.childElementCount) bar.remove();
+      place();
+      if (!touched) added[0]?.focus({ preventScroll: true });
+    };
+    bar.append(more);
+  }
+  if (bar.childElementCount) choices.append(bar);
+
+  for (const s of spans) s.classList.add("picked");
   // After a touch the keys go to the text, so there the numbers would do nothing.
   choices.classList.toggle("numbered", !touched);
   if (!choices.matches(":popover-open")) choices.showPopover();
@@ -450,11 +495,71 @@ async function openChoices(span) {
   $("hint").classList.add("seen");
 }
 
+async function resizeChoices(first, last) {
+  if (!picked) return;
+  const { sentence } = picked;
+  const anchor = Math.max(first, Math.min(last, picked.anchor));
+  const spans = spansFor(sentence, first, last);
+  if (!spans.length) return;
+  for (const s of picked.spans) s.classList.remove("picked");
+  for (const s of spans) s.classList.add("picked");
+  const now = (picked = { spans, sentence, first, last, anchor });
+  place();
+  const readings = await choicesFor(sentence, first, last);
+  if (picked !== now || !spans[0].isConnected) return;
+  renderChoices(now, readings);
+}
+
+async function openChoices(span) {
+  const sentence = shown.find((s) => s.node.contains(span));
+  if (!sentence) return;
+  const index = Number(span.dataset.word);
+  const { words, text: source } = sentence;
+  const word = words[index];
+  const now = (picked = { spans: [span], sentence, first: index, last: index, anchor: index });
+  resting = typed.selectionStart;
+
+  let [first, last] = [index, index];
+  let readings;
+  // If one typed word was split into parts, see if a reading keeps it together
+  // or splits it differently; if so, offer choices for that whole span.
+  const typedWord = wordsTyped(source).find((w) => w.end > word.start && w.start < word.end);
+  if (typedWord && (typedWord.start < word.start || typedWord.end > word.end)) {
+    const groupFirst = words.findIndex((w) => w.end > typedWord.start);
+    const groupLast = words.findLastIndex((w) => w.start < typedWord.end);
+    const wide = typedWord.end - typedWord.start <= 16;
+    const probeFirst = wide ? groupFirst : Math.max(groupFirst, index - 1);
+    const probeLast = wide ? groupLast : Math.min(groupLast, index + 1);
+    const probe = await choicesFor(sentence, probeFirst, probeLast);
+    if (picked !== now || !span.isConnected) return;
+    let [spanStart, spanEnd] = [word.start, word.end];
+    for (const reading of probe.slice(0, CHOICES)) {
+      for (const w of reading) {
+        if (!latin(w) && w.start < word.end && w.end > word.start && (w.start < word.start || w.end > word.end)) {
+          spanStart = Math.min(spanStart, w.start);
+          spanEnd = Math.max(spanEnd, w.end);
+        }
+      }
+    }
+    first = words.findIndex((w) => w.end > spanStart);
+    last = words.findLastIndex((w) => w.start < spanEnd);
+    if (first === probeFirst && last === probeLast) readings = probe;
+  }
+  readings ??= await choicesFor(sentence, first, last);
+  if (picked !== now || !span.isConnected) return;
+
+  Object.assign(now, { spans: spansFor(sentence, first, last), first, last });
+  renderChoices(now, readings);
+}
+
 /** Puts the dropdown under its word, or above or beside it if there's no room. */
 function place() {
-  if (!picked) return;
+  if (!picked?.spans[0]?.isConnected) return;
   const gap = 8;
-  const word = picked.span.getBoundingClientRect();
+  const range = document.createRange();
+  range.setStartBefore(picked.spans[0]);
+  range.setEndAfter(picked.spans.at(-1));
+  const word = range.getBoundingClientRect();
   const { offsetTop: top, height } = window.visualViewport ?? { offsetTop: 0, height: innerHeight };
   choices.style.maxHeight = "none";
   const { width, height: wanted } = choices.getBoundingClientRect();
@@ -474,8 +579,8 @@ function place() {
 
 choices.addEventListener("beforetoggle", ({ newState }) => {
   if (newState !== "closed" || !picked) return;
-  picked.span.classList.remove("picked");
-  closed = { span: picked.span, at: performance.now() };
+  for (const s of picked.spans) s.classList.remove("picked");
+  closed = { spans: picked.spans, at: performance.now() };
   picked = null;
 });
 
@@ -483,7 +588,7 @@ result.addEventListener("click", ({ target }) => {
   const span = target.closest(".word");
   if (!span || selectedBurmese()) return;
   // The same tap has just closed this word's choices.
-  if (span === closed.span && performance.now() - closed.at < 400) return;
+  if (closed.spans?.includes(span) && performance.now() - closed.at < 400) return;
   openChoices(span);
 });
 written.addEventListener("scroll", () => {
@@ -584,7 +689,7 @@ function numberOn({ key, code, ctrlKey, metaKey, altKey }) {
 }
 
 function take(number) {
-  if (choices.matches(":popover-open")) choices.children[number - 1]?.click();
+  if (choices.matches(":popover-open")) choices.querySelectorAll("[role=option]")[number - 1]?.click();
 }
 
 const isTab = ({ key, ctrlKey, metaKey, altKey }) => key === "Tab" && !(ctrlKey || metaKey || altKey);
@@ -612,17 +717,33 @@ choices.addEventListener("keydown", (event) => {
   const row = document.activeElement;
   const number = numberOn(event);
   if (number) take(number);
-  else if (event.key === "ArrowDown") row.nextElementSibling?.focus();
-  else if (event.key === "ArrowUp") row.previousElementSibling?.focus();
-  else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+  else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const rows = [...choices.querySelectorAll("[role=option]")];
+    rows[rows.indexOf(row) + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+  } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    if (event.shiftKey && picked) {
+      const { sentence, first, last, anchor } = picked;
+      if (event.key === "ArrowLeft") {
+        if (last > anchor) resizeChoices(first, last - 1);
+        else if (wordAt(sentence, first - 1)) resizeChoices(first - 1, last);
+      } else if (first < anchor) {
+        resizeChoices(first + 1, last);
+      } else if (wordAt(sentence, last + 1)) {
+        resizeChoices(first, last + 1);
+      }
+      event.preventDefault();
+      return;
+    }
     const words = [...result.querySelectorAll(".word")];
-    const next = words[words.indexOf(picked?.span) + (event.key === "ArrowLeft" ? -1 : 1)];
+    const edge = event.key === "ArrowLeft" ? picked?.spans[0] : picked?.spans.at(-1);
+    const next = words[words.indexOf(edge) + (event.key === "ArrowLeft" ? -1 : 1)];
     if (next) {
       choices.hidePopover();
       bring(() => goTo(next));
     }
   } else if (isTab(event) && picked) {
-    const from = picked.sentence.start + picked.sentence.words[picked.index].start;
+    const at = event.shiftKey ? picked.first : picked.last;
+    const from = picked.sentence.start + picked.sentence.words[at].start;
     choices.hidePopover();
     bring(() => openUnsure(from, event.shiftKey));
   } else if (event.key === "Escape") {
