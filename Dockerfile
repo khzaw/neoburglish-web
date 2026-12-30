@@ -9,7 +9,7 @@ COPY . .
 ARG SITE
 RUN SITE="$SITE" bun run build
 # Compressed once here, so the server has nothing to compress for each visitor.
-RUN cd dist && for f in *.html *.js *.css *.svg *.txt *.wasm; do \
+RUN cd dist && for f in *.html *.js *.css *.svg *.txt *.xml *.wasm; do \
       brotli --keep --best "$f" && gzip --keep --best "$f" || exit 1; \
     done
 

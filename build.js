@@ -1,11 +1,15 @@
-// Builds the page into dist/. SITE is where it will be, such as
-// https://example.com, for the picture that comes with a link to it.
+// Builds the page into dist/. SITE is its public address.
 import { $, file, gzipSync, Glob, SHA256, write } from "bun";
 
 process.chdir(import.meta.dir);
 process.env.CARGO_TARGET_DIR = `${import.meta.dir}/target`;
 
 const text = (path) => file(path).text();
+const site = new URL(process.env.SITE || "https://neoburglish.khzaw.dev/");
+if (!["http:", "https:"].includes(site.protocol) || site.username || site.password || /[?#]/.test(site.href)) {
+  throw new Error("SITE must be a public HTTP or HTTPS URL without credentials, query or fragment");
+}
+if (!site.pathname.endsWith("/")) site.pathname += "/";
 
 if (!(await file("engine/Cargo.toml").exists())) await $`git submodule update --init`;
 if (!(await file("engine/data/raw/bigram-word.txt").exists())) await $`engine/data/fetch.sh`;
@@ -39,12 +43,26 @@ Sen font
 
 ${await text("page/Sen-OFL.txt")}`);
 
-const site = process.env.SITE ? `${process.env.SITE.replace(/\/$/, "")}/` : "";
-const index = await text("page/index.html");
-await write("dist/index.html", index.replace('content="preview.png"', () => `content="${site}preview.png"`));
+// HTML and XML escape ampersands. JSON-LD uses the URL as it is.
+const escaped = Bun.escapeHTML(site.href);
+const index = (await text("page/index.html"))
+  .replaceAll("{{site}}", () => escaped)
+  .replaceAll("{{siteUrl}}", () => site.href);
+await write("dist/index.html", index);
+await write("dist/robots.txt", `User-agent: *
+Allow: /
 
-// The service worker goes last, as it lists a hash of every other file.
-const names = [...new Glob("*").scanSync("dist")].filter((name) => !["preview.png", "sw.js"].includes(name));
+Sitemap: ${site}sitemap.xml
+`);
+await write("dist/sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${escaped}</loc></url>
+</urlset>
+`);
+
+// Only cache files the app uses offline.
+const skip = ["preview.png", "robots.txt", "sitemap.xml", "sw.js"];
+const names = [...new Glob("*").scanSync("dist")].filter((name) => !skip.includes(name));
 const files = {};
 for (const name of names.sort()) {
   files[name] = SHA256.hash(await file(`dist/${name}`).bytes(), "hex").slice(0, 16);

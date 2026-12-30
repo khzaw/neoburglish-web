@@ -1,6 +1,7 @@
 # neoburglish-web
 
-A web page for typing Burmese in Latin letters.
+[Type Burmese with an English keyboard](https://neoburglish.khzaw.dev/).
+neoburglish converts Burglish or Myanglish to Myanmar Unicode.
 
 It runs the [neoburglish](https://github.com/khzaw/neoburglish) engine in the
 browser. The Burmese appears below what you type, and English words in it stay in
@@ -57,9 +58,10 @@ fetches what changed and the second one shows it.
 port 8080. Every push to `master` that passes the tests publishes one as
 `ghcr.io/khzaw/neoburglish`.
 
-Chat apps show a picture with a link to the page if they know its full address.
-Give it to the build as `SITE=https://example.com bun run build`. For the published
-container, set it as a variable named `SITE` in the repository's Actions settings.
+The canonical URL, link previews, structured data, `robots.txt` and `sitemap.xml`
+use `https://neoburglish.khzaw.dev/` by default. When hosting elsewhere, build
+with `SITE=https://example.com bun run build` or `docker build --build-arg SITE=https://example.com .`.
+For the published container, set `SITE` in the repository's Actions variables.
 
 ## Test
 
