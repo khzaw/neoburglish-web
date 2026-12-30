@@ -363,7 +363,7 @@ body:not(.loading) #percent { display: none; }
 .row + .row { border-top: 1px solid var(--line); }
 .row:is(button, a, label):hover, .row:focus-visible { outline: 0; background: var(--lit); }
 .row b { color: var(--quiet); font-weight: 500; }
-#menu { top: 4rem; right: max(var(--edge), env(safe-area-inset-right)); min-width: 15rem; }
+#menu { top: 4rem; right: max(var(--edge), env(safe-area-inset-right)); min-width: 15rem; max-height: calc(100dvh - 4.5rem); }
 .row b svg { width: auto; height: 1em; margin-inline-start: .125em; vertical-align: -.125em; }
 /* Without a keyboard there is nothing to look up. */
 @media (pointer: coarse) { #shortcuts { display: none; } }

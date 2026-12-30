@@ -1,0 +1,60 @@
+@font-face {
+  font-family: Sen;
+  src: url(Sen-Latin.woff2) format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Sans Myanmar";
+  src: url(NotoSansMyanmar-Regular.woff2) format("woff2");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(white, black);
+  --ink: light-dark(black, white);
+  --soft: light-dark(#595959, #aaa);
+  --line: light-dark(#dedede, #242424);
+  --edge: clamp(1.25rem, 5vw, 3.5rem);
+}
+
+* { box-sizing: border-box; margin: 0; }
+body {
+  background: light-dark(#ebebeb, #1b1b1b);
+  color: var(--ink);
+  font: clamp(1rem, 1.75vw, 1.125rem)/1.6 Sen, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+header, main { max-width: 48rem; margin-inline: auto; padding-inline: var(--edge); }
+header { display: flex; align-items: center; justify-content: space-between; padding-block: .75rem; }
+a { color: inherit; text-underline-offset: .2em; }
+header a, .write { text-decoration: none; font-weight: 600; font-size: 1rem; }
+.write {
+  display: inline-block;
+  border-radius: 2rem;
+  padding: .5rem 1.125rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: .9375rem;
+}
+a:hover { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--ink); outline-offset: .25rem; }
+main { background: var(--paper); border-radius: 1.75rem; padding-block: var(--edge); margin-bottom: 3rem; }
+h1, h2 { font-weight: 500; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+h1 { font-size: clamp(1.875rem, 6vw, 3rem); margin-bottom: 1.25rem; }
+h2 { font-size: clamp(1.375rem, 3.5vw, 1.75rem); margin: 2.25rem 0 .625rem; }
+p { text-wrap: pretty; }
+b { font-weight: 600; }
+b, span[lang="my"] { display: inline-block; max-width: 100%; }
+[lang="my"] { font-family: "Noto Sans Myanmar", sans-serif; line-height: 2; }
+[lang="my"] span { font-family: Sen, system-ui, sans-serif; }
+table { width: 100%; margin-top: 1.75rem; border-collapse: collapse; text-align: left; }
+th { font-size: .875rem; font-weight: 500; padding-bottom: .5rem; color: var(--soft); }
+td { width: 50%; padding-block: .375rem; border-block: 1px solid var(--line); }
+td[lang="my"], .example { font-size: clamp(1.25rem, 4vw, 1.75rem); }
+.example { margin-block: .375rem; }
+main .write { margin-top: 1.75rem; }
+@media (max-width: 48rem) {
+  main { margin-bottom: 0; border-radius: 1.75rem 1.75rem 0 0; padding-block: 2rem; }
+}

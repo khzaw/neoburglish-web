@@ -45,10 +45,14 @@ ${await text("page/Sen-OFL.txt")}`);
 
 // HTML and XML escape ampersands. JSON-LD uses the URL as it is.
 const escaped = Bun.escapeHTML(site.href);
-const index = (await text("page/index.html"))
-  .replaceAll("{{site}}", () => escaped)
-  .replaceAll("{{siteUrl}}", () => site.href);
-await write("dist/index.html", index);
+const pages = ["", "typing-guide.html"];
+for (const path of pages) {
+  const name = path || "index.html";
+  const html = (await text(`page/${name}`))
+    .replaceAll("{{site}}", () => escaped)
+    .replaceAll("{{siteUrl}}", () => site.href);
+  await write(`dist/${name}`, html);
+}
 await write("dist/robots.txt", `User-agent: *
 Allow: /
 
@@ -56,7 +60,7 @@ Sitemap: ${site}sitemap.xml
 `);
 await write("dist/sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${escaped}</loc></url>
+${pages.map((path) => `  <url><loc>${escaped}${path}</loc></url>`).join("\n")}
 </urlset>
 `);
 

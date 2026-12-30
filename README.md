@@ -2,6 +2,7 @@
 
 [Type Burmese with an English keyboard](https://neoburglish.khzaw.dev/).
 neoburglish converts Burglish or Myanglish to Myanmar Unicode.
+The [typing guide](https://neoburglish.khzaw.dev/typing-guide.html) shows common spellings and how to mix languages.
 
 It runs the [neoburglish](https://github.com/khzaw/neoburglish) engine in the
 browser. The Burmese appears below what you type, and English words in it stay in
@@ -86,12 +87,14 @@ bun test
 | File | Job |
 |---|---|
 | `page/index.html`, `page/style.css` | The page |
+| `page/typing-guide.html`, `page/typing-guide.css` | Examples and instructions |
 | `page/app.js` | Typing, choosing words, Zen and copying |
 | `page/worker.js` | Runs the engine without holding up typing |
 | `page/sw.js` | Keeps the files for use offline |
 | `src/lib.rs` | Lets JavaScript call the engine |
 | `build.js` | Builds the page into `dist` |
 | `tests/page.test.js` | Tests the built page in a browser |
+| `tests/search.test.js` | Checks what crawlers can read without JavaScript |
 | `engine` | The engine, as a submodule at a fixed version |
 | `Dockerfile`, `sws.toml` | The container and its web server settings |
 
